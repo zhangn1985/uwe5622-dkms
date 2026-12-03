@@ -495,7 +495,6 @@ void sdiohal_set_carddump_status(unsigned int flag);
 int sdiohal_runtime_get(void);
 int sdiohal_runtime_put(void);
 
-void sdiohal_register_scan_notify(void *func);
 
 #ifdef SDIO_RESET_DEBUG
 /* Some custome platform not export sdio_reset_comm symbol. */

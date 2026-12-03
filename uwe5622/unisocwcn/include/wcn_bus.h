@@ -160,8 +160,6 @@ struct sprdwcn_bus_ops {
 	int (*runtime_get)(void);
 	int (*runtime_put)(void);
 
-	int (*rescan)(void);
-	void (*register_rescan_cb)(void *);
 	/* for module to know hif_type */
 	int (*get_hif_type)(void);
 	void (*allow_sleep)(enum slp_subsys subsys);
@@ -404,28 +402,6 @@ int sprdwcn_bus_runtime_put(void)
 		return 0;
 
 	return bus_ops->runtime_put();
-}
-
-static inline
-int sprdwcn_bus_rescan(void)
-{
-	struct sprdwcn_bus_ops *bus_ops = get_wcn_bus_ops();
-
-	if (!bus_ops || !bus_ops->rescan)
-		return 0;
-
-	return bus_ops->rescan();
-}
-
-static inline
-void sprdwcn_bus_register_rescan_cb(void *func)
-{
-	struct sprdwcn_bus_ops *bus_ops = get_wcn_bus_ops();
-
-	if (!bus_ops || !bus_ops->register_rescan_cb)
-		return;
-
-	bus_ops->register_rescan_cb(func);
 }
 
 static inline

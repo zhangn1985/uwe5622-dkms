@@ -94,16 +94,6 @@ static int sdio_runtime_put(void)
 	return sdiohal_runtime_put();
 }
 
-static int sdio_rescan(void)
-{
-	return -EOPNOTSUPP;
-}
-
-static void sdio_register_rescan_cb(void *func)
-{
-	return sdiohal_register_scan_notify(func);
-}
-
 static void sdiohal_cp_allow_sleep(enum slp_subsys subsys)
 {
 #ifdef CONFIG_WCN_SLP
@@ -142,8 +132,6 @@ static struct sprdwcn_bus_ops sdiohal_bus_ops = {
 	.runtime_get = sdio_runtime_get,
 	.runtime_put = sdio_runtime_put,
 
-	.register_rescan_cb = sdio_register_rescan_cb,
-	.rescan = sdio_rescan,
 	.get_tx_mode = sdiohal_get_tx_mode,
 	.get_rx_mode = sdiohal_get_rx_mode,
 	.get_irq_type = sdiohal_get_irq_type,

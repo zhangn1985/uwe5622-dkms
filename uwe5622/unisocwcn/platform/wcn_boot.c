@@ -132,7 +132,6 @@ struct marlin_device {
 	struct gpio_desc *chip_en;
 	int int_ap;
 	struct mutex power_lock;
-	struct completion carddetect_done;
 	struct completion download_done;
 	int download_result;
 	unsigned long power_state;
@@ -1070,12 +1069,6 @@ int set_cp_mem_status(int subsys, int val)
 	return ret;
 }
 
-static void marlin_scan_finish(void)
-{
-	WCN_INFO("marlin_scan_finish!\n");
-	complete(&marlin_dev->carddetect_done);
-}
-
 static void pre_btwifi_download_sdio(struct work_struct *work)
 {
 	int ret;
@@ -1497,13 +1490,11 @@ int marlin_core_init(struct device *dev)
 	}
 	if (marlin_dev->reset)
 		gpiod_direction_output(marlin_dev->reset, 0);
-	init_completion(&marlin_dev->carddetect_done);
 #ifdef CONFIG_WCN_SLP
 	slp_mgr_init();
 #endif
 	/* register ops */
 	wcn_bus_init();
-	sprdwcn_bus_register_rescan_cb(marlin_scan_finish);
 	/* Initialize the selected bus implementation. */
 	ret = sprdwcn_bus_preinit(dev);
 	if (ret) {

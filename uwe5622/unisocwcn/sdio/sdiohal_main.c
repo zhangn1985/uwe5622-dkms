@@ -64,7 +64,6 @@ extern int rockchip_wifi_set_carddetect(int val);
 #define IS_BYPASS_WAKE(addr) (false)
 #endif
 
-static int (*scan_card_notify)(void);
 struct sdiohal_data_t *sdiohal_data;
 static struct sdio_driver sdiohal_driver;
 
@@ -1690,11 +1689,6 @@ static int sdiohal_probe(struct sdio_func *func,
 		p_data->sdio_dev_host->caps2 &= ~MMC_CAP2_SDIO_IRQ_NOTHREAD;
 #endif
 
-	/* calling rescan callback to inform download */
-	if (scan_card_notify != NULL)
-		scan_card_notify();
-
-	sdiohal_debug("rescan callback:%p\n", scan_card_notify);
 	ret = marlin_add_children(&func->dev);
 	if (ret) {
 		if (p_data->irq_type == SDIOHAL_RX_EXTERNAL_IRQ &&
@@ -1825,11 +1819,6 @@ static struct sdio_driver sdiohal_driver = {
 	},
 };
 module_sdio_driver(sdiohal_driver);
-
-void sdiohal_register_scan_notify(void *func)
-{
-	scan_card_notify = func;
-}
 
 int sdiohal_init(struct device *dev)
 {
