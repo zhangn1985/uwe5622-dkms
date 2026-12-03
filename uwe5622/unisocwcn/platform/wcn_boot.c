@@ -11,21 +11,17 @@
  * GNU General Public License for more details.
  */
 #include <linux/syscalls.h>
-#include <linux/clk.h>
 #include <linux/delay.h>
 #include <linux/fs.h>
 #include <linux/file.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
-#include <linux/mfd/syscon.h>
 #include <linux/mfd/core.h>
 #include <linux/gpio.h>
 #include <linux/gpio/consumer.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/platform_device.h>
-#include <linux/regulator/consumer.h>
-#include <linux/regmap.h>
 #include <linux/slab.h>
 #include <linux/string.h>
 #include <linux/unistd.h>
@@ -127,40 +123,14 @@ union wcn_sdiohal_config {
 	} cfg;
 };
 
-struct wcn_clock_info {
-	enum wcn_clock_type type;
-	enum wcn_clock_mode mode;
-	/*
-	 * xtal-26m-clk-type-gpio config in the dts.
-	 * if xtal-26m-clk-type config in the dts,this gpio unvalid.
-	 */
-	int gpio;
-};
-
 struct marlin_device {
 	struct device *dev;
-	struct wcn_clock_info clk_xtal_26m;
 	int coexist;
 	int wakeup_ap;
 	int ap_send_data;
 	struct gpio_desc *reset;
 	struct gpio_desc *chip_en;
 	int int_ap;
-	/* power sequence */
-	/* VDDIO->DVDD12->chip_en->rst_N->AVDD12->AVDD33 */
-	struct regulator *dvdd12;
-	struct regulator *avdd12;
-	/* for PCIe */
-	struct regulator *avdd18;
-	/* for wifi PA, BT TX RX */
-	struct regulator *avdd33;
-	/* for internal 26M clock */
-	struct regulator *dcxo18;
-	struct regulator *avdd33_usb20;
-	struct clk *clk_32k;
-
-	struct clk *clk_parent;
-	struct clk *clk_enable;
 	struct mutex power_lock;
 	struct completion carddetect_done;
 	struct completion download_done;
@@ -191,14 +161,6 @@ struct marlin_device *marlin_dev;
 
 unsigned char  flag_reset;
 static unsigned int reg_val;
-static unsigned int clk_wait_val;
-static unsigned int cp_clk_wait_val;
-static unsigned int marlin2_clk_wait_reg;
-
-#ifdef CONFIG_WCN_PMIC
-/* for PMIC control */
-static struct regmap *reg_map;
-#endif
 #define MARLIN_MASK 0x27F
 #define AUTO_RUN_MASK 0X100
 
@@ -428,99 +390,11 @@ static int marlin_parse_dt(struct device *dev)
 #ifdef CONFIG_WCN_PARSE_DTS
 	struct device_node *np = dev->of_node;
 #endif
-#ifdef CONFIG_WCN_PMIC
-	struct regmap *pmu_apb_gpr;
-	struct wcn_clock_info *clk;
-#endif
 	int ret = -1;
 
 	if (!marlin_dev)
 		return ret;
 
-#if defined(CONFIG_WCN_PARSE_DTS) && defined(CONFIG_WCN_PMIC)
-	clk = &marlin_dev->clk_xtal_26m;
-	clk->gpio = of_get_named_gpio(np, "xtal-26m-clk-type-gpio", 0);
-	if (!gpio_is_valid(clk->gpio))
-		WCN_INFO("xtal-26m-clk gpio not config\n");
-
-	/* xtal-26m-clk-type has priority over than xtal-26m-clk-type-gpio */
-	ret = of_property_read_string(np, "xtal-26m-clk-type",
-					  (const char **)&buf);
-	if (!ret) {
-		WCN_INFO("force config xtal 26m clk %s\n", buf);
-		if (!strncmp(buf, "TCXO", 4))
-			clk->type = WCN_CLOCK_TYPE_TCXO;
-		else if (!strncmp(buf, "TSX", 3))
-			clk->type = WCN_CLOCK_TYPE_TSX;
-		else
-			WCN_ERR("force config xtal 26m clk %s err!\n", buf);
-	} else {
-		WCN_INFO("unforce config xtal 26m clk:%d", clk->type);
-	}
-
-	marlin_dev->dvdd12 = devm_regulator_get(dev, "dvdd12");
-	if (IS_ERR(marlin_dev->dvdd12)) {
-		WCN_ERR("Get regulator of dvdd12 error!\n");
-		WCN_ERR("Maybe share the power with mem\n");
-	}
-
-	if (of_property_read_bool(np, "bound-avdd12")) {
-		WCN_INFO("forbid avdd12 power ctrl\n");
-		marlin_dev->bound_avdd12 = true;
-	} else {
-		WCN_INFO("do avdd12 power ctrl\n");
-		marlin_dev->bound_avdd12 = false;
-	}
-
-	marlin_dev->avdd12 = devm_regulator_get(dev, "avdd12");
-	if (IS_ERR(marlin_dev->avdd12)) {
-		WCN_ERR("avdd12 err =%ld\n", PTR_ERR(marlin_dev->avdd12));
-		if (PTR_ERR(marlin_dev->avdd12) == -EPROBE_DEFER)
-			return -EPROBE_DEFER;
-		WCN_ERR("Get regulator of avdd12 error!\n");
-	}
-
-	marlin_dev->avdd33 = devm_regulator_get(dev, "avdd33");
-	if (IS_ERR(marlin_dev->avdd33)) {
-		if (PTR_ERR(marlin_dev->avdd33) == -EPROBE_DEFER)
-			return -EPROBE_DEFER;
-		WCN_ERR("Get regulator of avdd33 error!\n");
-	}
-
-	marlin_dev->dcxo18 = devm_regulator_get(dev, "dcxo18");
-	if (IS_ERR(marlin_dev->dcxo18)) {
-		if (PTR_ERR(marlin_dev->dcxo18) == -EPROBE_DEFER)
-			return -EPROBE_DEFER;
-		WCN_ERR("Get regulator of dcxo18 error!\n");
-	}
-
-	if (of_property_read_bool(np, "bound-dcxo18")) {
-		WCN_INFO("forbid dcxo18 power ctrl\n");
-		marlin_dev->bound_dcxo18 = true;
-	} else {
-		WCN_INFO("do dcxo18 power ctrl\n");
-		marlin_dev->bound_dcxo18 = false;
-	}
-
-	marlin_dev->clk_32k = devm_clk_get(dev, "clk_32k");
-	if (IS_ERR(marlin_dev->clk_32k)) {
-		WCN_ERR("can't get wcn clock dts config: clk_32k\n");
-		return -1;
-	}
-
-	marlin_dev->clk_parent = devm_clk_get(dev, "source");
-	if (IS_ERR(marlin_dev->clk_parent)) {
-		WCN_ERR("can't get wcn clock dts config: source\n");
-		return -1;
-	}
-	clk_set_parent(marlin_dev->clk_32k, marlin_dev->clk_parent);
-
-	marlin_dev->clk_enable = devm_clk_get(dev, "enable");
-	if (IS_ERR(marlin_dev->clk_enable)) {
-		WCN_ERR("can't get wcn clock dts config: enable\n");
-		return -1;
-	}
-#endif /* end of CONFIG_WCN_PARSE_DTS and CONFIG_WCN_PMIC */
 
 #ifdef CONFIG_WCN_PARSE_DTS
 	marlin_dev->chip_en = devm_gpiod_get_index(dev, "wl-reg-on",
@@ -567,14 +441,6 @@ static int marlin_parse_dt(struct device *dev)
 	}
 
 #ifdef CONFIG_WCN_PARSE_DTS
-#ifdef CONFIG_WCN_PMIC
-	if (gpio_is_valid(clk->gpio)) {
-		ret = gpio_request(clk->gpio, "wcn_xtal_26m_type");
-		if (ret)
-			WCN_ERR("xtal 26m gpio request err: %d\n", ret);
-	}
-#endif
-
 	ret = of_property_read_string(np, "unisoc,btwf-file-name",
 					  (const char **)&marlin_dev->btwf_path);
 #if defined(CONFIG_RK_BOARD) && defined(CONFIG_WCN_SDIO)
@@ -637,26 +503,6 @@ static int marlin_parse_dt(struct device *dev)
 #endif /* end of CONFIG_WL_WAKE_HOST_EN */
 #endif /* end of CONFIG_WCN_PARSE_DTS */
 
-#if defined(CONFIG_WCN_PARSE_DTS) && defined(CONFIG_WCN_PMIC)
-	pmu_apb_gpr = syscon_regmap_lookup_by_phandle(np,
-				"unisoc,syscon-pmu-apb");
-	if (IS_ERR(pmu_apb_gpr)) {
-		WCN_ERR("%s:failed to find pmu_apb_gpr(26M)(ignore)\n",
-				__func__);
-		return -EINVAL;
-	}
-	ret = regmap_read(pmu_apb_gpr, REG_PMU_APB_XTL_WAIT_CNT0,
-					&clk_wait_val);
-	WCN_INFO("marlin2 clk_wait value is 0x%x\n", clk_wait_val);
-
-	ret = of_property_read_u32(np, "unisoc,reg-m2-apb-xtl-wait-addr",
-			&marlin2_clk_wait_reg);
-	if (ret) {
-		WCN_ERR("Did not find reg-m2-apb-xtl-wait-addr\n");
-		return -EINVAL;
-	}
-	WCN_INFO("marlin2 clk reg is 0x%x\n", marlin2_clk_wait_reg);
-#endif
 
 	return 0;
 }
@@ -667,112 +513,6 @@ static int marlin_gpio_free(struct device *dev)
 		return -1;
 
 	return 0;
-}
-
-static int marlin_clk_enable(bool enable)
-{
-	int ret = 0;
-
-	return ret;
-
-	if (enable) {
-		ret = clk_prepare_enable(marlin_dev->clk_32k);
-		ret = clk_prepare_enable(marlin_dev->clk_enable);
-		WCN_INFO("marlin %s successfully!\n", __func__);
-	} else {
-		clk_disable_unprepare(marlin_dev->clk_enable);
-		clk_disable_unprepare(marlin_dev->clk_32k);
-	}
-
-	return ret;
-}
-
-static int marlin_avdd18_dcxo_enable(bool enable)
-{
-	int ret = 0;
-
-	return 0;
-
-	WCN_INFO("avdd18_dcxo enable 1v8 %d\n", enable);
-	if (marlin_dev->dcxo18 == NULL)
-		return 0;
-
-	if (enable) {
-		if (regulator_is_enabled(marlin_dev->dcxo18))
-			return 0;
-		regulator_set_voltage(marlin_dev->dcxo18,
-						  1800000, 1800000);
-		ret = regulator_enable(marlin_dev->dcxo18);
-		if (ret)
-			WCN_ERR("fail to enable avdd18_dcxo\n");
-	} else {
-		if (regulator_is_enabled(marlin_dev->dcxo18)) {
-			ret = regulator_disable(marlin_dev->dcxo18);
-			if (ret)
-				WCN_ERR("fail to disable avdd18_dcxo\n");
-		}
-	}
-
-	return ret;
-}
-
-static int marlin_digital_power_enable(bool enable)
-{
-	int ret = 0;
-
-	return ret;
-
-	WCN_INFO("marlin_digital_power_enable D1v2 %d\n", enable);
-	if (marlin_dev->dvdd12 == NULL)
-		return 0;
-
-	if (enable) {
-		/* gpio_direction_output(marlin_dev->reset, 0); */
-
-		regulator_set_voltage(marlin_dev->dvdd12,
-						  1200000, 1200000);
-		ret = regulator_enable(marlin_dev->dvdd12);
-	} else {
-		if (regulator_is_enabled(marlin_dev->dvdd12))
-			ret = regulator_disable(marlin_dev->dvdd12);
-	}
-
-	return ret;
-}
-static int marlin_analog_power_enable(bool enable)
-{
-	int ret = 0;
-
-	return ret;
-
-	if (marlin_dev->avdd12 != NULL) {
-		msleep(20);
-		WCN_INFO("marlin_analog_power_enable 1v2 %d\n", enable);
-		if (enable) {
-			regulator_set_voltage(marlin_dev->avdd12,
-			1200000, 1200000);
-			ret = regulator_enable(marlin_dev->avdd12);
-		} else {
-			if (regulator_is_enabled(marlin_dev->avdd12))
-				ret =
-				regulator_disable(marlin_dev->avdd12);
-		}
-	}
-
-	if (marlin_dev->avdd33_usb20 != NULL) {
-		WCN_INFO(" avdd33_usb20 enable:%d\n", enable);
-		if (enable) {
-			regulator_set_voltage(marlin_dev->avdd33_usb20,
-			3300000, 3300000);
-			ret = regulator_enable(marlin_dev->avdd33_usb20);
-		} else {
-			if (regulator_is_enabled(marlin_dev->avdd33_usb20))
-				ret =
-				regulator_disable(marlin_dev->avdd33_usb20);
-		}
-	}
-
-	return ret;
 }
 
 void marlin_read_cali_data(void)
@@ -791,21 +531,6 @@ void marlin_read_cali_data(void)
 			WCN_ERR("marlin read cali data fail:%d\n", err);
 			return;
 		}
-	}
-
-	if ((marlin2_clk_wait_reg > 0) && (clk_wait_val > 0)) {
-		sprdwcn_bus_reg_read(marlin2_clk_wait_reg,
-					&cp_clk_wait_val, 4);
-		WCN_INFO("marlin2 cp_clk_wait_val is 0x%x\n", cp_clk_wait_val);
-		clk_wait_val = ((clk_wait_val & 0xFF00) >> 8);
-		cp_clk_wait_val =
-			((cp_clk_wait_val & 0xFFFFFC00) | clk_wait_val);
-		WCN_INFO("marlin2 cp_clk_wait_val is modifyed 0x%x\n",
-					cp_clk_wait_val);
-		err = sprdwcn_bus_reg_write(marlin2_clk_wait_reg,
-						   &cp_clk_wait_val, 4);
-		if (err < 0)
-			WCN_ERR("marlin2 write 26M error:%d\n", err);
 	}
 
 	/* write this flag to notify cp that ap read calibration data */
@@ -1026,18 +751,6 @@ static int marlin_write_cali_data(void)
 
 }
 
-enum wcn_clock_type wcn_get_xtal_26m_clk_type(void)
-{
-	return marlin_dev->clk_xtal_26m.type;
-}
-EXPORT_SYMBOL_GPL(wcn_get_xtal_26m_clk_type);
-
-enum wcn_clock_mode wcn_get_xtal_26m_clk_mode(void)
-{
-	return marlin_dev->clk_xtal_26m.mode;
-}
-EXPORT_SYMBOL_GPL(wcn_get_xtal_26m_clk_mode);
-
 static int spi_read_rf_reg(unsigned int addr, unsigned int *data)
 {
 	unsigned int reg_data = 0;
@@ -1078,7 +791,6 @@ static int check_cp_clock_mode(void)
 		WCN_INFO("clock mode: TSX\n");
 	else {
 		WCN_INFO("clock mode: TCXO, outside clock\n");
-		//marlin_avdd18_dcxo_enable(false);
 	}
 
 	return ret;
@@ -1398,82 +1110,6 @@ out:
 	complete(&marlin_dev->download_done);
 }
 
-/* for example: wifipa bound XTLEN3 */
-int pmic_bound_xtl_assert(unsigned int enable)
-{
-#ifdef CONFIG_WCN_PMIC
-	unsigned int val;
-
-	regmap_read(reg_map, ANA_REG_GLB_LDO_XTL_EN10, &val);
-	WCN_INFO("%s:%d, XTL_EN10 =0x%x\n", __func__, enable, val);
-	regmap_update_bits(reg_map,
-			   ANA_REG_GLB_LDO_XTL_EN10,
-			   BIT_LDO_WIFIPA_EXT_XTL3_EN,
-			   enable);
-	regmap_read(reg_map, ANA_REG_GLB_LDO_XTL_EN10, &val);
-	WCN_INFO("after XTL_EN10 =0x%x\n", val);
-#endif
-	return 0;
-}
-
-void wifipa_enable(int enable)
-{
-	int ret = -1;
-
-	return;
-
-	if (marlin_dev->avdd33) {
-		WCN_INFO("marlin_analog_power_enable 3v3 %d\n", enable);
-		msleep(20);
-		if (enable) {
-			if (regulator_is_enabled(marlin_dev->avdd33))
-				return;
-			regulator_set_voltage(marlin_dev->avdd33,
-						  3300000, 3300000);
-			ret = regulator_enable(marlin_dev->avdd33);
-			if (ret)
-				WCN_ERR("fail to enable wifipa\n");
-		} else {
-			if (regulator_is_enabled(marlin_dev->avdd33)) {
-				ret =
-				regulator_disable(marlin_dev->avdd33);
-				if (ret)
-					WCN_ERR("fail to disable wifipa\n");
-				WCN_INFO(" wifi pa disable\n");
-			}
-		}
-	}
-}
-
-
-void set_wifipa_status(int subsys, int val)
-{
-	return;
-
-	if (val == 1) {
-		if (((subsys == MARLIN_BLUETOOTH) || (subsys == MARLIN_WIFI)) &&
-			((marlin_dev->power_state & 0x5) == 0)) {
-			wifipa_enable(1);
-			pmic_bound_xtl_assert(1);
-		}
-
-		if (((subsys != MARLIN_BLUETOOTH) && (subsys != MARLIN_WIFI)) &&
-			((marlin_dev->power_state & 0x5) == 0)) {
-			wifipa_enable(0);
-			pmic_bound_xtl_assert(0);
-		}
-
-	} else {
-		if (((subsys == MARLIN_BLUETOOTH) &&
-			 ((marlin_dev->power_state & 0x4) == 0)) ||
-			((subsys == MARLIN_WIFI) &&
-			 ((marlin_dev->power_state & 0x1) == 0))) {
-			wifipa_enable(0);
-			pmic_bound_xtl_assert(0);
-		}
-	}
-}
-
 /*
  * RST_N (LOW)
  * VDDIO -> DVDD12/11 ->CHIP_EN ->DVDD_CORE(inner)
@@ -1485,14 +1121,9 @@ int chip_power_on(int subsys)
 {
 	if (!sdiohal_is_ready())
 		return -ENODEV;
-	marlin_avdd18_dcxo_enable(true);
-	marlin_clk_enable(true);
-	marlin_digital_power_enable(true);
 	marlin_chip_en(true, false);
 	msleep(20);
 	chip_reset_release(1);
-	marlin_analog_power_enable(true);
-	wifipa_enable(1);
 #ifdef CONFIG_WCN_SDIO
 	if (marlin_dev->int_ap > 0)
 		sdio_pub_int_poweron(true);
@@ -1504,11 +1135,7 @@ int chip_power_on(int subsys)
 int chip_power_off(int subsys)
 {
 
-	marlin_avdd18_dcxo_enable(false);
-	marlin_clk_enable(false);
 	marlin_chip_en(false, false);
-	marlin_digital_power_enable(false);
-	marlin_analog_power_enable(false);
 	chip_reset_release(0);
 	marlin_dev->wifi_need_download_ini_flag = 0;
 	marlin_dev->power_state = 0;
@@ -1554,7 +1181,6 @@ static int marlin_set_power(int subsys, int val)
 				goto out;
 			}
 			chip_powered = true;
-			set_wifipa_status(subsys, val);
 			set_bit(subsys, &marlin_dev->power_state);
 			WCN_INFO("then marlin start to download\n");
 			schedule_work(&marlin_dev->download_wq);
@@ -1581,20 +1207,17 @@ static int marlin_set_power(int subsys, int val)
 		else if (subsys == WCN_AUTO) {
 			if (marlin_dev->no_power_off) {
 				WCN_INFO("have power on, no action\n");
-				set_wifipa_status(subsys, val);
 				set_bit(subsys, &marlin_dev->power_state);
 			}
 		}
 		else if ((marlin_dev->power_state & AUTO_RUN_MASK) != 0) {
 			WCN_INFO("auto-run subsystem is already active\n");
-			set_wifipa_status(subsys, val);
 			set_bit(subsys, &marlin_dev->power_state);
 
 			goto check_power_state_notify;
 		}
 		else if (((marlin_dev->power_state) & MARLIN_MASK) != 0) {
 			WCN_INFO("marlin is already powered on\n");
-			set_wifipa_status(subsys, val);
 			set_bit(subsys, &marlin_dev->power_state);
 
 			goto check_power_state_notify;
@@ -1607,7 +1230,6 @@ static int marlin_set_power(int subsys, int val)
 				goto out;
 			}
 			chip_powered = true;
-			set_wifipa_status(subsys, val);
 			set_bit(subsys, &marlin_dev->power_state);
 
 			WCN_INFO("BT/Wi-Fi start to download\n");
@@ -1658,7 +1280,6 @@ static int marlin_set_power(int subsys, int val)
 		if (!marlin_dev->download_finish_flag)
 			goto check_power_state_notify;
 
-		set_wifipa_status(subsys, val);
 		clear_bit(subsys, &marlin_dev->power_state);
 		if (marlin_dev->power_state != 0) {
 			WCN_INFO("can not power off, other module is on\n");
@@ -1857,10 +1478,6 @@ static const struct mfd_cell marlin_cells[] = {
 int marlin_core_init(struct device *dev)
 {
 	int ret;
-#ifdef CONFIG_WCN_PMIC
-	struct device_node *regmap_np;
-	struct platform_device *pdev_regmap = NULL;
-#endif
 
 	marlin_dev = devm_kzalloc(dev,
 			sizeof(struct marlin_device), GFP_KERNEL);
@@ -1909,28 +1526,6 @@ int marlin_core_init(struct device *dev)
 
 	INIT_WORK(&marlin_dev->download_wq, pre_btwifi_download_sdio);
 
-#ifdef CONFIG_WCN_PMIC
-	regmap_np = of_find_compatible_node(NULL, NULL, "sprd,pmic-glb");
-	if (!regmap_np) {
-		WCN_ERR("get pmic glb node fail\n");
-		return -ENODEV;
-	}
-
-	pdev_regmap = of_find_device_by_node(regmap_np);
-	if (!pdev_regmap) {
-		of_node_put(regmap_np);
-		WCN_ERR("get pmic device node fail\n");
-		return -ENODEV;
-	}
-
-	reg_map = dev_get_regmap(pdev_regmap->dev.parent, NULL);
-	if (!reg_map) {
-		WCN_ERR("get regmap error\n");
-		of_node_put(regmap_np);
-		return PTR_ERR(reg_map);
-	}
-#endif
-
 	WCN_INFO("marlin_probe ok!\n");
 
 	return 0;
@@ -1954,8 +1549,6 @@ void marlin_core_remove(struct device *dev)
 	sprdwcn_bus_deinit();
 	if ((marlin_dev->power_state != 0) && (!marlin_dev->no_power_off)) {
 		WCN_INFO("marlin some subsys power is on, warning!\n");
-		wifipa_enable(0);
-		pmic_bound_xtl_assert(0);
 		marlin_chip_en(false, false);
 	}
 	wcn_bus_deinit();
@@ -1982,8 +1575,6 @@ void marlin_core_shutdown(struct device *dev)
 	if ((marlin_dev->power_state != 0) && (!marlin_dev->no_power_off) &&
 		(!marlin_get_bt_wl_wake_host_en())) {
 		WCN_INFO("marlin some subsys power is on, warning!\n");
-		wifipa_enable(0);
-		pmic_bound_xtl_assert(0);
 		marlin_chip_en(false, false);
 	}
 
