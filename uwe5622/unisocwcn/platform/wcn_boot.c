@@ -14,7 +14,6 @@
 #include <linux/clk.h>
 #include <linux/delay.h>
 #include <linux/fs.h>
-#include <linux/firmware.h>
 #include <linux/file.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
@@ -34,6 +33,7 @@
 #include <linux/workqueue.h>
 #include <marlin_platform.h>
 #include <wcn_bus.h>
+#include <wcn_firmware.h>
 
 #include "rf/rf.h"
 #include "../sleep/sdio_int.h"
@@ -47,8 +47,6 @@ u32 wcn_print_level = WCN_DEBUG_OFF;
 #ifdef CONFIG_WCN_SDIO
 #include "../sdio/sdiohal.h"
 #endif
-
-#define WCN_FW_NAME	"wcnmodem.bin"
 
 #ifndef REG_PMU_APB_XTL_WAIT_CNT0
 #define REG_PMU_APB_XTL_WAIT_CNT0 0xe42b00ac
@@ -193,7 +191,6 @@ void *marlin_callback_para;
 struct marlin_device *marlin_dev;
 
 unsigned char  flag_reset;
-char functionmask[8];
 static unsigned int reg_val;
 static unsigned int clk_wait_val;
 static unsigned int cp_clk_wait_val;
@@ -203,51 +200,10 @@ static unsigned int marlin2_clk_wait_reg;
 /* for PMIC control */
 static struct regmap *reg_map;
 #endif
-#define IMG_HEAD_MAGIC "WCNM"
-#define IMG_HEAD_MAGIC_COMBINE "WCNE"
-
-#define IMG_MARLINAA_TAG "MLAA"
-#define IMG_MARLINAB_TAG "MLAB"
-#define IMG_MARLINAC_TAG "MLAC"
-#define IMG_MARLINAD_TAG "MLAD"
-
-#define IMG_MARLIN3_AA_TAG "30AA"
-#define IMG_MARLIN3_AB_TAG "30AB"
-#define IMG_MARLIN3_AC_TAG "30AC"
-#define IMG_MARLIN3_AD_TAG "30AD"
-
-#define IMG_MARLIN3L_AA_TAG "3LAA"
-#define IMG_MARLIN3L_AB_TAG "3LAB"
-#define IMG_MARLIN3L_AC_TAG "3LAC"
-#define IMG_MARLIN3L_AD_TAG "3LAD"
-
-#define IMG_MARLIN3E_AA_TAG "3EAA"
-#define IMG_MARLIN3E_AB_TAG "3EAB"
-#define IMG_MARLIN3E_AC_TAG "3EAC"
-#define IMG_MARLIN3E_AD_TAG "3EAD"
-
 #define MARLIN_MASK 0x27F
 #define AUTO_RUN_MASK 0X100
 
 /* #define E2S(x) { case x: return #x; } */
-
-struct head {
-	char magic[4];
-	unsigned int version;
-	unsigned int img_count;
-};
-
-struct imageinfo {
-	char tag[4];
-	unsigned int offset;
-	unsigned int size;
-};
-
-struct combin_img_info {
-	unsigned int addr;			/* image target address */
-	unsigned int offset;			/* image combin img offset */
-	unsigned int size;			/* image size */
-};
 
 unsigned long marlin_get_power_state(void)
 {
@@ -463,327 +419,6 @@ const char *strno(int subsys)
 	default: return "MARLIN_SUBSYS_UNKNOWN";
 	}
 /* #undef E2S */
-}
-
-#define marlin_firmware_get_combin_info(buffer) \
-		(struct combin_img_info *)(buffer + sizeof(struct head))
-
-#define bin_magic_is(data, magic_tag) \
-	!strncmp(((struct head *)data)->magic, magic_tag, strlen(magic_tag))
-
-#define marlin_fw_get_img_count(img) (((struct head *)img)->img_count)
-
-static const struct imageinfo *marlin_imageinfo_get_from_data(const char *tag,
-		const void *data)
-{
-	const struct imageinfo *imageinfo;
-	int imageinfo_count;
-	int i;
-
-	imageinfo = (struct imageinfo *)(data + sizeof(struct head));
-	imageinfo_count = marlin_fw_get_img_count(data);
-
-	for (i = 0; i < imageinfo_count; i++)
-		if (!strncmp(imageinfo[i].tag, tag, 4))
-			return &(imageinfo[i]);
-	return NULL;
-}
-
-static const struct imageinfo *marlin_judge_images(const unsigned char *buffer)
-{
-	unsigned long chip_id;
-	const struct imageinfo *image_info;
-
-	chip_id = marlin_get_wcn_chipid();
-	if (buffer == NULL)
-		return NULL;
-
-	switch (chip_id) {
-	case MARLIN3_AA_CHIPID:
-		return marlin_imageinfo_get_from_data(
-			IMG_MARLIN3_AA_TAG, buffer);
-	case MARLIN3_AB_CHIPID:
-		return marlin_imageinfo_get_from_data(
-			IMG_MARLIN3_AB_TAG, buffer);
-	case MARLIN3_AC_CHIPID:
-	case MARLIN3_AD_CHIPID:
-		/* bin of m3 AC and AD chip is the same. */
-		image_info = marlin_imageinfo_get_from_data(
-			IMG_MARLIN3_AC_TAG, buffer);
-		if (image_info) {
-			WCN_INFO("%s find %s tag\n", __func__,
-				 IMG_MARLIN3_AC_TAG);
-			return image_info;
-		}
-		return marlin_imageinfo_get_from_data(
-			IMG_MARLIN3_AD_TAG, buffer);
-	case MARLIN3L_AA_CHIPID:
-		return marlin_imageinfo_get_from_data(
-			IMG_MARLIN3L_AA_TAG, buffer);
-	case MARLIN3L_AB_CHIPID:
-		return marlin_imageinfo_get_from_data(
-			IMG_MARLIN3L_AB_TAG, buffer);
-	case MARLIN3L_AC_CHIPID:
-		return marlin_imageinfo_get_from_data(
-			IMG_MARLIN3L_AC_TAG, buffer);
-	case MARLIN3L_AD_CHIPID:
-		return marlin_imageinfo_get_from_data(
-			IMG_MARLIN3L_AD_TAG, buffer);
-	case MARLIN3E_AA_CHIPID:
-	case MARLIN3E_AB_CHIPID:
-		/* bin of m3e AA and AB chip is the same. */
-		image_info = marlin_imageinfo_get_from_data(
-			IMG_MARLIN3E_AA_TAG, buffer);
-		if (image_info) {
-			WCN_INFO("%s find %s tag\n", __func__,
-				 IMG_MARLIN3E_AA_TAG);
-			return image_info;
-		}
-		return marlin_imageinfo_get_from_data(
-			IMG_MARLIN3E_AB_TAG, buffer);
-	case MARLIN3E_AC_CHIPID:
-		return marlin_imageinfo_get_from_data(
-			IMG_MARLIN3E_AC_TAG, buffer);
-	case MARLIN3E_AD_CHIPID:
-		return marlin_imageinfo_get_from_data(
-			IMG_MARLIN3E_AD_TAG, buffer);
-	default:
-		WCN_INFO("%s Cannot find Chip Firmware\n", __func__);
-		break;
-	}
-	return NULL;
-}
-
-static int sprdwcn_bus_direct_write_dispack(unsigned int addr, const void *buf,
-		size_t buf_size, size_t packet_max_size)
-{
-	int ret = 0;
-	size_t offset = 0;
-	void *kbuf = marlin_dev->write_buffer;
-
-	while (offset < buf_size) {
-		size_t temp_size = min(packet_max_size, buf_size - offset);
-
-		memcpy(kbuf, buf + offset, temp_size);
-		ret = sprdwcn_bus_direct_write(addr + offset, kbuf, temp_size);
-		if (ret < 0)
-			goto OUT;
-
-		offset += temp_size;
-	}
-OUT:
-	if (ret < 0)
-		WCN_ERR(" %s: dt write error:%d\n", __func__, ret);
-	return ret;
-}
-
-struct marlin_firmware {
-	const u8 *data;
-	size_t size;
-	bool is_from_fs;
-	const void *priv;
-};
-
-/* this function __must__ be paired with marlin_firmware_release !*/
-/* Suggest use it like Documentation/firmware_class/README:65
- *
- *	if(marlin_request_firmware(&fw) == 0)
- *		handle_this_firmware(fw);
- *	marlin_release_firmware(fw);
- */
-static int marlin_request_firmware(struct marlin_firmware **mfirmware_p)
-{
-	struct marlin_firmware *mfirmware;
-	const struct firmware *firmware;
-	int ret;
-
-	*mfirmware_p = NULL;
-	mfirmware = kmalloc_obj(struct marlin_firmware, GFP_KERNEL);
-	if (!mfirmware)
-		return -ENOMEM;
-	if (marlin_dev->btwf_path[0] == '/') {
-		dev_err(marlin_dev->dev, "firmware name must be relative: %s\n",
-			marlin_dev->btwf_path);
-		kfree(mfirmware);
-		return -EINVAL;
-	}
-	ret = request_firmware(&firmware, marlin_dev->btwf_path, marlin_dev->dev);
-	if (ret) {
-		kfree(mfirmware);
-		return ret;
-	}
-	mfirmware->priv = firmware;
-	mfirmware->data = firmware->data;
-	mfirmware->size = firmware->size;
-	mfirmware->is_from_fs = true;
-
-	if (mfirmware->size < sizeof(functionmask)) {
-		if (mfirmware->is_from_fs)
-			release_firmware(mfirmware->priv);
-		kfree(mfirmware);
-		return -EINVAL;
-	}
-	memcpy(functionmask, mfirmware->data, 8);
-	if ((functionmask[0] == 0x00) && (functionmask[1] == 0x00)) {
-		mfirmware->data += 8;
-		mfirmware->size -= 8;
-	} else {
-		functionmask[7] = 0;
-	}
-
-	*mfirmware_p = mfirmware;
-
-	return 0;
-}
-
-static int marlin_firmware_parse_image(struct marlin_firmware *mfirmware)
-{
-	if (mfirmware->size < sizeof(struct head))
-		return -EINVAL;
-
-	if (bin_magic_is(mfirmware->data, IMG_HEAD_MAGIC)) {
-		const struct imageinfo *info;
-		unsigned int count = marlin_fw_get_img_count(mfirmware->data);
-
-		if (count > (mfirmware->size - sizeof(struct head)) /
-			    sizeof(struct imageinfo))
-			return -EINVAL;
-
-		WCN_INFO("%s imagepack is %s type,need parse it\n",
-			 __func__, IMG_HEAD_MAGIC);
-		info = marlin_judge_images(mfirmware->data);
-		if (!info) {
-			WCN_ERR("marlin:%s imginfo is NULL\n", __func__);
-			return -1;
-		}
-		if (mfirmware->is_from_fs &&
-		    (info->offset > mfirmware->size ||
-		     info->size > mfirmware->size - info->offset))
-			return -EINVAL;
-		mfirmware->size = info->size;
-		mfirmware->data += info->offset;
-	} else if (bin_magic_is(mfirmware->data, IMG_HEAD_MAGIC_COMBINE)) {
-		/* cal the combin size */
-		unsigned int img_count, index;
-		const struct combin_img_info *img_info;
-		size_t img_real_size = 0;
-
-		WCN_INFO("%s imagepack is %s type,need parse it\n",
-			 __func__, IMG_HEAD_MAGIC_COMBINE);
-
-		img_count = marlin_fw_get_img_count(mfirmware->data);
-		if (!img_count || img_count >
-		    (mfirmware->size - sizeof(struct head)) / sizeof(*img_info))
-			return -EINVAL;
-		img_info = marlin_firmware_get_combin_info(mfirmware->data);
-
-		if (mfirmware->is_from_fs) {
-			for (index = 0; index < img_count; index++) {
-				if (img_info[index].offset > mfirmware->size ||
-				    img_info[index].size >
-					mfirmware->size - img_info[index].offset)
-					return -EINVAL;
-				img_real_size = max(img_real_size,
-					(size_t)img_info[index].offset + img_info[index].size);
-			}
-		} else {
-			img_real_size = (size_t)img_info[img_count - 1].size +
-				img_info[img_count - 1].offset;
-		}
-
-		mfirmware->size = img_real_size;
-	}
-
-	return 0;
-}
-
-static int marlin_firmware_write(struct marlin_firmware *mfirmware)
-{
-	int i = 0;
-	int combin_img_count;
-	const struct combin_img_info *imginfoe;
-	int err;
-
-	if (mfirmware->size < sizeof(struct head))
-		return -EINVAL;
-
-	if (bin_magic_is(mfirmware->data, IMG_HEAD_MAGIC_COMBINE)) {
-		WCN_INFO("marlin %s imagepack is WCNE type,need parse it\n",
-			__func__);
-
-		combin_img_count = marlin_fw_get_img_count(mfirmware->data);
-		if (combin_img_count <= 0 || combin_img_count >
-		    (mfirmware->size - sizeof(struct head)) / sizeof(*imginfoe))
-			return -EINVAL;
-		imginfoe = marlin_firmware_get_combin_info(mfirmware->data);
-		if (!imginfoe) {
-			WCN_ERR("marlin:%s imginfo is NULL\n", __func__);
-			return -1;
-		}
-
-		for (i = 0; i < combin_img_count; i++) {
-			if (imginfoe[i].offset > mfirmware->size ||
-			    imginfoe[i].size > mfirmware->size - imginfoe[i].offset) {
-				WCN_ERR("%s memory crossover\n", __func__);
-				return -1;
-			}
-			err = sprdwcn_bus_direct_write_dispack(imginfoe[i].addr,
-					mfirmware->data + imginfoe[i].offset,
-					imginfoe[i].size, PACKET_SIZE);
-			if (err) {
-				WCN_ERR("%s download error\n", __func__);
-				return -1;
-			}
-		}
-	} else {
-		err = sprdwcn_bus_direct_write_dispack(CP_START_ADDR,
-				mfirmware->data, mfirmware->size, PACKET_SIZE);
-		if (err) {
-			WCN_ERR("%s download error\n", __func__);
-			return -1;
-		}
-	}
-	WCN_INFO("combin_img %d %s finish and successful\n", i, __func__);
-
-	return 0;
-}
-
-static void marlin_release_firmware(struct marlin_firmware *mfirmware)
-{
-	if (mfirmware) {
-		if (mfirmware->is_from_fs)
-			release_firmware(mfirmware->priv);
-		kfree(mfirmware);
-	}
-}
-
-/* BT WIFI FM download */
-static int btwifi_download_firmware(void)
-{
-	int ret;
-	struct marlin_firmware *mfirmware;
-
-	ret = marlin_request_firmware(&mfirmware);
-	if (ret) {
-		WCN_ERR("%s request firmware error\n", __func__);
-		goto OUT;
-	}
-	ret = marlin_firmware_parse_image(mfirmware);
-	if (ret) {
-		WCN_ERR("%s firmware parse AA\\AB error\n", __func__);
-		goto OUT;
-	}
-
-	ret = marlin_firmware_write(mfirmware);
-	if (ret) {
-		WCN_ERR("%s firmware write error\n", __func__);
-		goto OUT;
-	}
-
-OUT:
-	marlin_release_firmware(mfirmware);
-
-	return ret;
 }
 
 static int marlin_parse_dt(struct device *dev)
@@ -1736,7 +1371,9 @@ static void pre_btwifi_download_sdio(struct work_struct *work)
 
 	wcn_get_chip_name();
 
-	ret = btwifi_download_firmware();
+	ret = wcn_download_firmware(marlin_dev->dev,
+				    marlin_dev->btwf_path,
+				    marlin_dev->write_buffer);
 	if (!ret)
 		ret = marlin_start_run();
 	if (!ret) {
@@ -2386,6 +2023,5 @@ int marlin_reset_unregister_notify(void)
 EXPORT_SYMBOL_GPL(marlin_reset_unregister_notify);
 
 MODULE_LICENSE("GPL v2");
-MODULE_FIRMWARE(WCN_FW_NAME);
 MODULE_DESCRIPTION("Spreadtrum  WCN Marlin Driver");
 MODULE_AUTHOR("Yufeng Yang <yufeng.yang@spreadtrum.com>");

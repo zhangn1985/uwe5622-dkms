@@ -71,7 +71,8 @@ obj-m := $(MODULE_NAME).o
 endif
 
 $(MODULE_NAME)-y += wcn_bus.o \
-			platform/wcn_boot.o
+			platform/wcn_boot.o \
+			wcn_firmware.o
 
 $(MODULE_NAME)-$(CONFIG_WCN_SDIO) += \
 			sdio/sdiohal_main.o \
