@@ -354,33 +354,6 @@ int marlin_get_ant_num(void)
 }
 EXPORT_SYMBOL_GPL(marlin_get_ant_num);
 
-/* get the subsys string */
-const char *strno(int subsys)
-{
-	switch (subsys) {
-	case MARLIN_BLUETOOTH:
-		return "MARLIN_BLUETOOTH";
-	case MARLIN_FM:
-		return "MARLIN_FM";
-	case MARLIN_WIFI:
-		return "MARLIN_WIFI";
-	case MARLIN_WIFI_FLUSH:
-		return "MARLIN_WIFI_FLUSH";
-	case MARLIN_SDIO_TX:
-		return "MARLIN_SDIO_TX";
-	case MARLIN_SDIO_RX:
-		return "MARLIN_SDIO_RX";
-	case MARLIN_MDBG:
-		return "MARLIN_MDBG";
-	case WCN_AUTO:
-		return "WCN_AUTO";
-	case MARLIN_ALL:
-		return "MARLIN_ALL";
-	default: return "MARLIN_SUBSYS_UNKNOWN";
-	}
-/* #undef E2S */
-}
-
 static int marlin_parse_dt(struct device *dev)
 {
 #ifdef CONFIG_WCN_PARSE_DTS
@@ -457,11 +430,6 @@ static int marlin_parse_dt(struct device *dev)
 		WCN_INFO("wcn config keep power on\n");
 		marlin_dev->no_power_off = true;
 	}
-#else
-#ifndef CONFIG_WCN_POWER_UP_DOWN
-	WCN_INFO("wcn config keep power on\n");
-	marlin_dev->no_power_off = true;
-#endif
 #endif
 
 #ifdef CONFIG_WCN_PARSE_DTS
@@ -1093,10 +1061,6 @@ static void pre_btwifi_download_sdio(struct work_struct *work)
 
 		sprdwcn_bus_runtime_get();
 
-#ifndef CONFIG_WCND
-#ifndef CONFIG_CPLOG_DEBUG
-#endif
-#endif
 	}
 out:
 	marlin_dev->download_result = ret;
@@ -1140,15 +1104,6 @@ int chip_power_off(int subsys)
 	return 0;
 }
 
-int open_power_ctl(void)
-{
-	marlin_dev->no_power_off = 0;
-	clear_bit(WCN_AUTO, &marlin_dev->power_state);
-
-	return 0;
-}
-EXPORT_SYMBOL_GPL(open_power_ctl);
-
 static int marlin_set_power(int subsys, int val)
 {
 	unsigned long timeleft;
@@ -1158,8 +1113,8 @@ static int marlin_set_power(int subsys, int val)
 	WCN_DEBUG("mutex_lock\n");
 	mutex_lock(&marlin_dev->power_lock);
 
-	WCN_INFO("marlin power state:%lx, subsys: [%s] power %d\n",
-			marlin_dev->power_state, strno(subsys), val);
+	WCN_INFO("marlin power state:%lx, subsys: [%d] power %d\n",
+			marlin_dev->power_state, subsys, val);
 	init_completion(&marlin_dev->download_done);
 
 	/*  power on */
@@ -1243,8 +1198,8 @@ static int marlin_set_power(int subsys, int val)
 			WCN_INFO("BT/Wi-Fi download finished and run ok\n");
 		}
 
-		WCN_INFO("wcn chip power on and run finish: [%s]\n",
-				  strno(subsys));
+		WCN_INFO("wcn chip power on and run finish: [%d]\n",
+				  subsys);
 	/* power off */
 	} else {
 		if (marlin_dev->power_state == 0)
@@ -1317,15 +1272,6 @@ check_power_state_notify:
 	return 0;
 }
 
-void marlin_power_off(enum marlin_sub_sys subsys)
-{
-	WCN_INFO("%s all\n", __func__);
-
-	marlin_dev->no_power_off = false;
-	set_bit(subsys, &marlin_dev->power_state);
-	marlin_set_power(subsys, false);
-}
-
 int marlin_get_power(enum marlin_sub_sys subsys)
 {
 	if (subsys == MARLIN_ALL)
@@ -1334,18 +1280,6 @@ int marlin_get_power(enum marlin_sub_sys subsys)
 		return test_bit(subsys, &marlin_dev->power_state);
 }
 EXPORT_SYMBOL_GPL(marlin_get_power);
-
-int marlin_get_module_status(void)
-{
-	if (test_bit(MARLIN_BLUETOOTH, &marlin_dev->power_state) ||
-		test_bit(MARLIN_FM, &marlin_dev->power_state) ||
-		test_bit(MARLIN_WIFI, &marlin_dev->power_state) ||
-		test_bit(MARLIN_MDBG, &marlin_dev->power_state) ||
-		test_bit(WCN_AUTO, &marlin_dev->power_state))
-		return 1;
-	return 0;
-}
-EXPORT_SYMBOL_GPL(marlin_get_module_status);
 
 int is_first_power_on(enum marlin_sub_sys subsys)
 {
@@ -1422,7 +1356,7 @@ EXPORT_SYMBOL_GPL(marlin_reset_reg);
 int start_marlin(u32 subsys)
 {
 	int ret;
-	WCN_INFO("%s [%s]\n", __func__, strno(subsys));
+	WCN_INFO("%s [%d]\n", __func__, subsys);
 	if (sprdwcn_bus_get_carddump_status() != 0) {
 		WCN_ERR("%s SDIO card dump\n", __func__);
 		return -1;
