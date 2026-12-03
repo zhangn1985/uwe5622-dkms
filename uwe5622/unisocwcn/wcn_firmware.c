@@ -131,7 +131,7 @@ static const struct imageinfo *marlin_judge_images(const unsigned char *buffer)
 }
 
 static int sprdwcn_bus_direct_write_dispack(unsigned int addr, const void *buf,
-		size_t buf_size, size_t packet_max_size, void *write_buffer)
+		size_t buf_size, size_t packet_max_size)
 {
 	int ret = 0;
 	size_t offset = 0;
@@ -139,9 +139,8 @@ static int sprdwcn_bus_direct_write_dispack(unsigned int addr, const void *buf,
 	while (offset < buf_size) {
 		size_t temp_size = min(packet_max_size, buf_size - offset);
 
-		memcpy(write_buffer, buf + offset, temp_size);
-		ret = sprdwcn_bus_direct_write(addr + offset, write_buffer,
-						temp_size);
+		ret = sprdwcn_bus_direct_write(addr + offset,
+					      (void *)(buf + offset), temp_size);
 		if (ret < 0)
 			break;
 		offset += temp_size;
@@ -248,8 +247,7 @@ static int marlin_firmware_parse_image(struct marlin_firmware *mfirmware)
 	return 0;
 }
 
-static int marlin_firmware_write(struct marlin_firmware *mfirmware,
-		void *write_buffer)
+static int marlin_firmware_write(struct marlin_firmware *mfirmware)
 {
 	int i = 0;
 	int combin_img_count;
@@ -277,7 +275,7 @@ static int marlin_firmware_write(struct marlin_firmware *mfirmware,
 			}
 			err = sprdwcn_bus_direct_write_dispack(imginfoe[i].addr,
 					mfirmware->data + imginfoe[i].offset,
-					imginfoe[i].size, PACKET_SIZE, write_buffer);
+					imginfoe[i].size, PACKET_SIZE);
 			if (err) {
 				WCN_ERR("%s download error\n", __func__);
 				return -1;
@@ -285,8 +283,7 @@ static int marlin_firmware_write(struct marlin_firmware *mfirmware,
 		}
 	} else {
 		err = sprdwcn_bus_direct_write_dispack(CP_START_ADDR,
-				mfirmware->data, mfirmware->size, PACKET_SIZE,
-				write_buffer);
+				mfirmware->data, mfirmware->size, PACKET_SIZE);
 		if (err) {
 			WCN_ERR("%s download error\n", __func__);
 			return -1;
@@ -305,8 +302,7 @@ static void marlin_release_firmware(struct marlin_firmware *mfirmware)
 	}
 }
 
-int wcn_download_firmware(struct device *dev, const char *firmware_name,
-			 void *write_buffer)
+int wcn_download_firmware(struct device *dev, const char *firmware_name)
 {
 	int ret;
 	struct marlin_firmware *mfirmware;
@@ -322,7 +318,7 @@ int wcn_download_firmware(struct device *dev, const char *firmware_name,
 		goto out;
 	}
 
-	ret = marlin_firmware_write(mfirmware, write_buffer);
+	ret = marlin_firmware_write(mfirmware);
 	if (ret)
 		WCN_ERR("%s firmware write error\n", __func__);
 

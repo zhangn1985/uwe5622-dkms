@@ -166,7 +166,6 @@ struct marlin_device {
 	struct completion download_done;
 	int download_result;
 	unsigned long power_state;
-	char *write_buffer;
 	struct work_struct download_wq;
 	bool no_power_off;
 	int wifi_need_download_ini_flag;
@@ -1372,8 +1371,7 @@ static void pre_btwifi_download_sdio(struct work_struct *work)
 	wcn_get_chip_name();
 
 	ret = wcn_download_firmware(marlin_dev->dev,
-				    marlin_dev->btwf_path,
-				    marlin_dev->write_buffer);
+				    marlin_dev->btwf_path);
 	if (!ret)
 		ret = marlin_start_run();
 	if (!ret) {
@@ -1870,21 +1868,11 @@ int marlin_core_init(struct device *dev)
 		return -ENOMEM;
 	marlin_dev->dev = dev;
 	dev_set_drvdata(dev, marlin_dev);
-	marlin_dev->write_buffer = devm_kzalloc(dev,
-			PACKET_SIZE, GFP_KERNEL);
-	if (marlin_dev->write_buffer == NULL) {
-		dev_set_drvdata(dev, NULL);
-		devm_kfree(dev, marlin_dev);
-		marlin_dev = NULL;
-		WCN_ERR("marlin_probe write buffer low memory\n");
-		return -ENOMEM;
-	}
 	mutex_init(&(marlin_dev->power_lock));
 	marlin_dev->power_state = 0;
 	ret = marlin_parse_dt(dev);
 	if (ret) {
 		mutex_destroy(&marlin_dev->power_lock);
-		devm_kfree(dev, marlin_dev->write_buffer);
 		dev_set_drvdata(dev, NULL);
 		devm_kfree(dev, marlin_dev);
 		marlin_dev = NULL;
@@ -1907,7 +1895,6 @@ int marlin_core_init(struct device *dev)
 		slp_mgr_deinit();
 #endif
 		mutex_destroy(&marlin_dev->power_lock);
-		devm_kfree(dev, marlin_dev->write_buffer);
 		dev_set_drvdata(dev, NULL);
 		devm_kfree(dev, marlin_dev);
 		marlin_dev = NULL;
@@ -1977,7 +1964,6 @@ void marlin_core_remove(struct device *dev)
 #endif
 	marlin_gpio_free(dev);
 	mutex_destroy(&marlin_dev->power_lock);
-	devm_kfree(dev, marlin_dev->write_buffer);
 	dev_set_drvdata(dev, NULL);
 	devm_kfree(dev, marlin_dev);
 	marlin_dev = NULL;

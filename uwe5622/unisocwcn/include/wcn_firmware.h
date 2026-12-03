@@ -7,7 +7,6 @@ struct device;
 
 #define WCN_FW_NAME "wcnmodem.bin"
 
-int wcn_download_firmware(struct device *dev, const char *firmware_name,
-			 void *write_buffer);
+int wcn_download_firmware(struct device *dev, const char *firmware_name);
 
 #endif
