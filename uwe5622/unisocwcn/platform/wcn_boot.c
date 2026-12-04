@@ -10,22 +10,15 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  */
-#include <linux/syscalls.h>
 #include <linux/delay.h>
-#include <linux/fs.h>
-#include <linux/file.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/mfd/core.h>
 #include <linux/gpio.h>
 #include <linux/gpio/consumer.h>
 #include <linux/of.h>
-#include <linux/of_device.h>
-#include <linux/platform_device.h>
 #include <linux/slab.h>
 #include <linux/string.h>
-#include <linux/unistd.h>
-#include <linux/version.h>
 #include <linux/workqueue.h>
 #include <marlin_platform.h>
 #include <wcn_bus.h>
@@ -138,8 +131,6 @@ struct marlin_device {
 	struct work_struct download_wq;
 	bool no_power_off;
 	int wifi_need_download_ini_flag;
-	int first_power_on_flag;
-	unsigned char download_finish_flag;
 	unsigned char bt_wl_wake_host_en;
 	unsigned int bt_wake_host_int_num;
 	unsigned int wl_wake_host_int_num;
@@ -157,8 +148,7 @@ static struct wifi_calibration wifi_data;
 struct marlin_device *marlin_dev;
 
 static unsigned int reg_val;
-#define MARLIN_MASK 0x27F
-#define AUTO_RUN_MASK 0X100
+#define WCN_POWER_HOLD_BIT 8
 
 /* #define E2S(x) { case x: return #x; } */
 
@@ -490,7 +480,6 @@ void marlin_read_cali_data(void)
 
 	sprdwcn_bus_runtime_get();
 
-	//complete(&marlin_dev->download_done);
 }
 
 #ifdef CONFIG_WCN_SDIO
@@ -1099,87 +1088,34 @@ static int marlin_set_power(int subsys, int val)
 
 	/*  power on */
 	if (val) {
-		/* First open downloads the BT/Wi-Fi firmware. */
-		marlin_dev->first_power_on_flag++;
-		if (marlin_dev->first_power_on_flag == 1) {
-			WCN_INFO("the first power on start\n");
-			ret = chip_power_on(subsys);
-			if (ret < 0) {
-				WCN_ERR("chip power on fail\n");
-				goto out;
-			}
-			chip_powered = true;
+		if (marlin_dev->power_state) {
 			set_bit(subsys, &marlin_dev->power_state);
-			WCN_INFO("then marlin start to download\n");
-			schedule_work(&marlin_dev->download_wq);
-			timeleft = wait_for_completion_timeout(
-				&marlin_dev->download_done,
-				msecs_to_jiffies(POWERUP_WAIT_MS));
-			if (!timeleft) {
-				WCN_ERR("marlin download timeout\n");
-				ret = -ETIMEDOUT;
-				cancel_work_sync(&marlin_dev->download_wq);
-				goto out;
-			}
-			ret = marlin_dev->download_result;
-			if (ret)
-				goto out;
-			marlin_dev->download_finish_flag = 1;
-			WCN_INFO("then marlin download finished and run ok\n");
-			marlin_dev->first_power_on_flag = 2;
-			WCN_DEBUG("mutex_unlock\n");
-			mutex_unlock(&marlin_dev->power_lock);
-			return 0;
-		}
-		/* WCN_AUTO is retained for power-state compatibility. */
-		else if (subsys == WCN_AUTO) {
-			if (marlin_dev->no_power_off) {
-				WCN_INFO("have power on, no action\n");
-				set_bit(subsys, &marlin_dev->power_state);
-			}
-		}
-		else if ((marlin_dev->power_state & AUTO_RUN_MASK) != 0) {
-			WCN_INFO("auto-run subsystem is already active\n");
-			set_bit(subsys, &marlin_dev->power_state);
-
 			goto check_power_state_notify;
 		}
-		else if (((marlin_dev->power_state) & MARLIN_MASK) != 0) {
-			WCN_INFO("marlin is already powered on\n");
-			set_bit(subsys, &marlin_dev->power_state);
 
-			goto check_power_state_notify;
+		WCN_INFO("no active subsystem, power on and download\n");
+		ret = chip_power_on(subsys);
+		if (ret < 0) {
+			WCN_ERR("chip power on fail\n");
+			goto out;
 		}
-		else {
-			WCN_INFO("no module to power on, start to power on\n");
-			ret = chip_power_on(subsys);
-			if (ret < 0) {
-				WCN_ERR("chip power on fail\n");
-				goto out;
-			}
-			chip_powered = true;
-			set_bit(subsys, &marlin_dev->power_state);
+		chip_powered = true;
 
-			WCN_INFO("BT/Wi-Fi start to download\n");
-			schedule_work(&marlin_dev->download_wq);
-			timeleft = wait_for_completion_timeout(
-				&marlin_dev->download_done,
-				msecs_to_jiffies(POWERUP_WAIT_MS));
-			if (!timeleft) {
-				WCN_ERR("marlin download timeout\n");
-				ret = -ETIMEDOUT;
-				cancel_work_sync(&marlin_dev->download_wq);
-				goto out;
-			}
-			ret = marlin_dev->download_result;
-			if (ret)
-				goto out;
-			marlin_dev->download_finish_flag = 1;
-			WCN_INFO("BT/Wi-Fi download finished and run ok\n");
+		schedule_work(&marlin_dev->download_wq);
+		timeleft = wait_for_completion_timeout(&marlin_dev->download_done,
+			msecs_to_jiffies(POWERUP_WAIT_MS));
+		if (!timeleft) {
+			WCN_ERR("marlin download timeout\n");
+			ret = -ETIMEDOUT;
+			cancel_work_sync(&marlin_dev->download_wq);
+			goto out;
 		}
+		ret = marlin_dev->download_result;
+		if (ret)
+			goto out;
 
-		WCN_INFO("wcn chip power on and run finish: [%d]\n",
-				  subsys);
+		set_bit(subsys, &marlin_dev->power_state);
+		WCN_INFO("wcn chip power on and run finish: [%d]\n", subsys);
 	/* power off */
 	} else {
 		if (marlin_dev->power_state == 0)
@@ -1187,19 +1123,12 @@ static int marlin_set_power(int subsys, int val)
 
 
 		if (marlin_dev->no_power_off) {
-				if (subsys != WCN_AUTO) {
-					/* in order to not download again */
-					set_bit(WCN_AUTO,
-						&marlin_dev->power_state);
-					clear_bit(subsys,
-						&marlin_dev->power_state);
-				}
-
-				goto check_power_state_notify;
-		}
-
-		if (!marlin_dev->download_finish_flag)
+			if (subsys != WCN_POWER_HOLD_BIT) {
+				set_bit(WCN_POWER_HOLD_BIT, &marlin_dev->power_state);
+				clear_bit(subsys, &marlin_dev->power_state);
+			}
 			goto check_power_state_notify;
+		}
 
 		clear_bit(subsys, &marlin_dev->power_state);
 		if (marlin_dev->power_state != 0) {
@@ -1212,7 +1141,6 @@ static int marlin_set_power(int subsys, int val)
 		sprdwcn_bus_runtime_put();
 		chip_power_off(subsys);
 		WCN_INFO("marlin power off!\n");
-		marlin_dev->download_finish_flag = 0;
 	} /* power off end */
 
 	/* power on off together's Action */
@@ -1222,12 +1150,6 @@ static int marlin_set_power(int subsys, int val)
 	return 0;
 
 out:
-	if (marlin_dev->first_power_on_flag == 1)
-		marlin_dev->first_power_on_flag = 0;
-	if (marlin_dev->download_finish_flag) {
-		sprdwcn_bus_runtime_put();
-		marlin_dev->download_finish_flag = 0;
-	}
 	if (chip_powered)
 		chip_power_off(subsys);
 	marlin_dev->power_state = 0;
@@ -1245,10 +1167,10 @@ check_power_state_notify:
 
 int marlin_get_power(enum marlin_sub_sys subsys)
 {
-	if (subsys == MARLIN_ALL)
-		return marlin_dev->power_state != 0;
-	else
-		return test_bit(subsys, &marlin_dev->power_state);
+	if (subsys != MARLIN_BLUETOOTH && subsys != MARLIN_WIFI)
+		return 0;
+
+	return test_bit(subsys, &marlin_dev->power_state);
 }
 EXPORT_SYMBOL_GPL(marlin_get_power);
 

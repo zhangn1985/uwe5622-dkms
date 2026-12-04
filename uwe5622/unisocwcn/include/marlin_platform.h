@@ -32,15 +32,7 @@ void marlin_core_shutdown(struct device *dev);
 
 enum marlin_sub_sys {
 	MARLIN_BLUETOOTH = 0,
-	MARLIN_FM,
-	MARLIN_WIFI,
-	MARLIN_WIFI_FLUSH,
-	MARLIN_SDIO_TX,
-	MARLIN_SDIO_RX,
-	MARLIN_MDBG,
-	MARLIN_RESERVED_7,
-	WCN_AUTO,	/* retained power-state slot */
-	MARLIN_ALL,
+	MARLIN_WIFI = 2,
 };
 
 enum wcn_chip_model {
