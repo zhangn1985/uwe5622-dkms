@@ -917,26 +917,16 @@ static int check_cp_ready(void)
 
 static int chip_reset_release(int val)
 {
-	static unsigned int reset_count;
-
 	if (!marlin_dev->reset)
 		return 0;
 
-	if (val) {
-		if (reset_count == 0)
-			gpiod_set_value_cansleep(marlin_dev->reset, 1);
-		reset_count++;
-	} else {
-		gpiod_set_value_cansleep(marlin_dev->reset, 0);
-		reset_count--;
-	}
+	gpiod_set_value_cansleep(marlin_dev->reset, !!val);
 
 	return 0;
 }
-void marlin_chip_en(bool enable, bool reset)
-{
-	static unsigned int chip_en_count;
 
+static void marlin_chip_en(bool enable)
+{
 	/*
 	 * Incar board pull chipen gpio at pin control.
 	 * Hisi board pull chipen gpio at hi_sdio_detect.ko.
@@ -944,29 +934,17 @@ void marlin_chip_en(bool enable, bool reset)
 	if (!marlin_dev->chip_en)
 		return;
 
-	if (reset) {
-			gpiod_set_value_cansleep(marlin_dev->chip_en, 0);
-			WCN_INFO("marlin chip en reset\n");
-			msleep(100);
-			gpiod_set_value_cansleep(marlin_dev->chip_en, 1);
-		} else if (enable) {
-			if (chip_en_count == 0) {
-				gpiod_set_value_cansleep(marlin_dev->chip_en, 0);
-				mdelay(1);
-				gpiod_set_value_cansleep(marlin_dev->chip_en, 1);
-				mdelay(1);
-				WCN_INFO("marlin chip en pull up\n");
-			}
-			chip_en_count++;
-		} else {
-			chip_en_count--;
-			if (chip_en_count == 0) {
-				gpiod_set_value_cansleep(marlin_dev->chip_en, 0);
-				WCN_INFO("marlin chip en pull down\n");
-			}
-		}
+	if (enable) {
+		gpiod_set_value_cansleep(marlin_dev->chip_en, 0);
+		mdelay(1);
+		gpiod_set_value_cansleep(marlin_dev->chip_en, 1);
+		mdelay(1);
+		WCN_INFO("marlin chip en pull up\n");
+	} else {
+		gpiod_set_value_cansleep(marlin_dev->chip_en, 0);
+		WCN_INFO("marlin chip en pull down\n");
+	}
 }
-EXPORT_SYMBOL_GPL(marlin_chip_en);
 
 int set_cp_mem_status(int subsys, int val)
 {
@@ -1043,11 +1021,11 @@ out:
  * ->(>=100uS) ADVV12
  * ->(>=10uS)  AVDD33
  */
-int chip_power_on(int subsys)
+static int chip_power_on(void)
 {
 	if (!sdiohal_is_ready())
 		return -ENODEV;
-	marlin_chip_en(true, false);
+	marlin_chip_en(true);
 	msleep(20);
 	chip_reset_release(1);
 #ifdef CONFIG_WCN_SDIO
@@ -1058,10 +1036,10 @@ int chip_power_on(int subsys)
 	return 0;
 }
 
-int chip_power_off(int subsys)
+static void chip_power_off(void)
 {
 
-	marlin_chip_en(false, false);
+	marlin_chip_en(false);
 	chip_reset_release(0);
 	marlin_dev->wifi_need_download_ini_flag = 0;
 	marlin_dev->power_state = 0;
@@ -1069,8 +1047,6 @@ int chip_power_off(int subsys)
 	if (marlin_dev->int_ap > 0)
 		sdio_pub_int_poweron(false);
 #endif
-
-	return 0;
 }
 
 static int marlin_set_power(int subsys, int val)
@@ -1094,7 +1070,7 @@ static int marlin_set_power(int subsys, int val)
 		}
 
 		WCN_INFO("no active subsystem, power on and download\n");
-		ret = chip_power_on(subsys);
+		ret = chip_power_on();
 		if (ret < 0) {
 			WCN_ERR("chip power on fail\n");
 			goto out;
@@ -1139,7 +1115,7 @@ static int marlin_set_power(int subsys, int val)
 		set_cp_mem_status(subsys, val);
 		WCN_INFO("wcn chip start power off!\n");
 		sprdwcn_bus_runtime_put();
-		chip_power_off(subsys);
+		chip_power_off();
 		WCN_INFO("marlin power off!\n");
 	} /* power off end */
 
@@ -1151,7 +1127,7 @@ static int marlin_set_power(int subsys, int val)
 
 out:
 	if (chip_powered)
-		chip_power_off(subsys);
+		chip_power_off();
 	marlin_dev->power_state = 0;
 	WCN_DEBUG("mutex_unlock\n");
 	mutex_unlock(&marlin_dev->power_lock);
@@ -1327,7 +1303,7 @@ void marlin_core_remove(struct device *dev)
 	sprdwcn_bus_deinit();
 	if ((marlin_dev->power_state != 0) && (!marlin_dev->no_power_off)) {
 		WCN_INFO("marlin some subsys power is on, warning!\n");
-		marlin_chip_en(false, false);
+			marlin_chip_en(false);
 	}
 	wcn_bus_deinit();
 #ifdef CONFIG_WCN_SLP
@@ -1352,7 +1328,7 @@ void marlin_core_shutdown(struct device *dev)
 	if ((marlin_dev->power_state != 0) && (!marlin_dev->no_power_off) &&
 		(!marlin_get_bt_wl_wake_host_en())) {
 		WCN_INFO("marlin some subsys power is on, warning!\n");
-		marlin_chip_en(false, false);
+		marlin_chip_en(false);
 	}
 
 	WCN_INFO("marlin_shutdown end\n");

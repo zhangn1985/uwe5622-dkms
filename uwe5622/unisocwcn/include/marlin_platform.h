@@ -85,7 +85,6 @@ unsigned char marlin_get_bt_wl_wake_host_en(void);
 int marlin_get_power(enum marlin_sub_sys subsys);
 int start_marlin(u32 subsys);
 int stop_marlin(u32 subsys);
-void marlin_chip_en(bool enable, bool reset);
 int cali_ini_need_download(enum marlin_sub_sys subsys);
 void marlin_wifi_ini_failed(void);
 #endif
