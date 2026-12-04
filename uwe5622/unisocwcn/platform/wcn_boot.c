@@ -451,36 +451,6 @@ static int marlin_parse_dt(struct device *dev)
 	return 0;
 }
 
-void marlin_read_cali_data(void)
-{
-	int err;
-
-	WCN_INFO("marlin sync entry is_calibrated:%d\n",
-		wifi_data.cali_data.cali_config.is_calibrated);
-
-	if (!wifi_data.cali_data.cali_config.is_calibrated) {
-		memset(&wifi_data.cali_data, 0x0,
-			sizeof(struct wifi_cali_t));
-		err = sprdwcn_bus_reg_read(CALI_OFSET_REG,
-			&wifi_data.cali_data, sizeof(struct wifi_cali_t));
-		if (err < 0) {
-			WCN_ERR("marlin read cali data fail:%d\n", err);
-			return;
-		}
-	}
-
-	/* write this flag to notify cp that ap read calibration data */
-	reg_val = 0xbbbbbbbb;
-	err = sprdwcn_bus_reg_write(CALI_REG, &reg_val, 4);
-	if (err < 0) {
-		WCN_ERR("marlin write cali finish error:%d\n", err);
-		return;
-	}
-
-	sprdwcn_bus_runtime_get();
-
-}
-
 #ifdef CONFIG_WCN_SDIO
 static void marlin_send_sdio_config_to_cp_vendor(void)
 {
