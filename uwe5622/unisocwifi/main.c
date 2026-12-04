@@ -1486,7 +1486,6 @@ int sprdwl_core_init(struct device *dev, struct sprdwl_priv *priv)
 	}
 	ret = sprdwl_download_ini(priv);
 	if (ret) {
-		marlin_wifi_ini_failed();
 		goto out;
 	}
 	sprdwl_tcp_ack_init(priv);

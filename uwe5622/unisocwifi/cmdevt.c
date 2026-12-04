@@ -714,12 +714,6 @@ int sprdwl_download_ini(struct sprdwl_priv *priv)
 	struct wifi_conf_sec1_t *sec1;
 	struct wifi_conf_sec2_t *sec2;
 
-	/*if ini file has been download already, return*/
-	if (sprdwl_get_ini_status(priv)) {
-		wl_err("RF ini download already, skip!\n");
-		return 0;
-	}
-
 	wifi_data = kzalloc(sizeof(struct wifi_conf_t), GFP_KERNEL);
 	if (!wifi_data)
 		return -ENOMEM;

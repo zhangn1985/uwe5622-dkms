@@ -75,11 +75,4 @@ static inline void sprdwl_intf_tcp_drop_msg(struct sprdwl_priv *priv,
 		priv->if_ops->tcp_drop_msg(priv->hw_priv, msg);
 }
 
-static inline int sprdwl_get_ini_status(struct sprdwl_priv *priv)
-{
-	if (priv->if_ops->ini_download_status)
-		return priv->if_ops->ini_download_status();
-	return 0;
-}
-
 #endif

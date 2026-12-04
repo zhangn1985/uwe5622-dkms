@@ -213,14 +213,6 @@ count_it:
 		intf->tdls_flow_count_enable = 0;
 }
 
-static int sprdwl_ini_download_status(void)
-{
-	/*disable download ini function, just return 1*/
-	/*	return 1; */
-	/*fw is ready for receive ini file*/
-	return !cali_ini_need_download(MARLIN_WIFI);
-}
-
 static int sprdwl_is_exit(void *spdev)
 {
 	struct sprdwl_intf *intf;
@@ -249,7 +241,6 @@ static struct sprdwl_if_ops sprdwl_core_ops = {
 	.tx = sprdwl_tx_msg_func,
 	.is_exit = sprdwl_is_exit,
 	.tcp_drop_msg = sprdwl_tcp_drop_msg,
-	.ini_download_status = sprdwl_ini_download_status
 };
 
 static int sprdwl_probe(struct platform_device *pdev)

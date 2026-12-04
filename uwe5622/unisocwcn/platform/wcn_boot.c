@@ -130,7 +130,6 @@ struct marlin_device {
 	unsigned long power_state;
 	struct work_struct download_wq;
 	bool no_power_off;
-	int wifi_need_download_ini_flag;
 	unsigned char bt_wl_wake_host_en;
 	unsigned int bt_wake_host_int_num;
 	unsigned int wl_wake_host_int_num;
@@ -1041,7 +1040,6 @@ static void chip_power_off(void)
 
 	marlin_chip_en(false);
 	chip_reset_release(0);
-	marlin_dev->wifi_need_download_ini_flag = 0;
 	marlin_dev->power_state = 0;
 #ifdef CONFIG_WCN_SDIO
 	if (marlin_dev->int_ap > 0)
@@ -1150,25 +1148,6 @@ int marlin_get_power(enum marlin_sub_sys subsys)
 }
 EXPORT_SYMBOL_GPL(marlin_get_power);
 
-void marlin_wifi_ini_failed(void)
-{
-	marlin_dev->wifi_need_download_ini_flag = 0;
-}
-EXPORT_SYMBOL_GPL(marlin_wifi_ini_failed);
-
-int cali_ini_need_download(enum marlin_sub_sys subsys)
-{
-	unsigned int pd_wifi_st = 0;
-
-
-	if ((marlin_dev->wifi_need_download_ini_flag == 1) || pd_wifi_st) {
-		WCN_INFO("cali_ini_need_download return 1\n");
-		return 1;	/* the first */
-	}
-	return 0;	/* not the first */
-}
-EXPORT_SYMBOL_GPL(cali_ini_need_download);
-
 /* Temporary modification for UWE5623:
  * cmd52 read/write timeout -110 issue.
  */
@@ -1193,15 +1172,6 @@ int start_marlin(u32 subsys)
 		return -1;
 	}
 
-	if (subsys == MARLIN_WIFI) {
-		/* not need write cali */
-		if (marlin_dev->wifi_need_download_ini_flag == 0)
-			/* need write cali */
-			marlin_dev->wifi_need_download_ini_flag = 1;
-		else
-			/* not need write cali */
-			marlin_dev->wifi_need_download_ini_flag = 2;
-	}
 	ret = marlin_set_power(subsys, true);
 	if (ret)
 		return ret;

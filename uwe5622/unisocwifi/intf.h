@@ -33,7 +33,6 @@ struct sprdwl_if_ops {
 	int (*suspend)(struct sprdwl_priv *priv);
 	int (*resume)(struct sprdwl_priv *priv);
 	void (*tcp_drop_msg)(void *spdev, struct sprdwl_msg_buf *msg);
-	int (*ini_download_status)(void);
 };
 
 #endif/*__INTF_H__*/
