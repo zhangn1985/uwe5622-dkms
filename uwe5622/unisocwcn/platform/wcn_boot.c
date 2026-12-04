@@ -156,7 +156,6 @@ static struct wifi_calibration wifi_data;
 
 struct marlin_device *marlin_dev;
 
-unsigned char  flag_reset;
 static unsigned int reg_val;
 #define MARLIN_MASK 0x27F
 #define AUTO_RUN_MASK 0X100
@@ -1186,11 +1185,8 @@ static int marlin_set_power(int subsys, int val)
 		if (marlin_dev->power_state == 0)
 			goto check_power_state_notify;
 
-		if (flag_reset)
-			marlin_dev->power_state = 0;
 
 		if (marlin_dev->no_power_off) {
-			if (!flag_reset) {
 				if (subsys != WCN_AUTO) {
 					/* in order to not download again */
 					set_bit(WCN_AUTO,
@@ -1199,11 +1195,7 @@ static int marlin_set_power(int subsys, int val)
 						&marlin_dev->power_state);
 				}
 
-				MDBG_LOG("marlin reset flag_reset:%d\n",
-					flag_reset);
-
 				goto check_power_state_notify;
-			}
 		}
 
 		if (!marlin_dev->download_finish_flag)
@@ -1221,8 +1213,6 @@ static int marlin_set_power(int subsys, int val)
 		chip_power_off(subsys);
 		WCN_INFO("marlin power off!\n");
 		marlin_dev->download_finish_flag = 0;
-		if (flag_reset)
-			flag_reset = FALSE;
 	} /* power off end */
 
 	/* power on off together's Action */
@@ -1389,8 +1379,6 @@ int marlin_core_init(struct device *dev)
 	if (marlin_dev->int_ap > 0)
 		sdio_pub_int_init(marlin_dev->int_ap);
 #endif
-
-	flag_reset = 0;
 
 	INIT_WORK(&marlin_dev->download_wq, pre_btwifi_download_sdio);
 
