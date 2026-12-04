@@ -37,10 +37,6 @@ u32 wcn_print_level = WCN_DEBUG_OFF;
 #include "../sdio/sdiohal.h"
 #endif
 
-#ifndef REG_PMU_APB_XTL_WAIT_CNT0
-#define REG_PMU_APB_XTL_WAIT_CNT0 0xe42b00ac
-#endif
-
 struct wcn_sync_info_t {
 	unsigned int init_status;
 	unsigned int rsvd0[4];
@@ -118,12 +114,9 @@ union wcn_sdiohal_config {
 
 struct marlin_device {
 	struct device *dev;
-	int coexist;
-	int wakeup_ap;
-	int ap_send_data;
 	struct gpio_desc *reset;
 	struct gpio_desc *chip_en;
-	int int_ap;
+	struct gpio_desc *int_ap;
 	struct mutex power_lock;
 	struct completion download_done;
 	int download_result;
@@ -131,22 +124,12 @@ struct marlin_device {
 	struct work_struct download_wq;
 	bool no_power_off;
 	unsigned char bt_wl_wake_host_en;
-	unsigned int bt_wake_host_int_num;
-	unsigned int wl_wake_host_int_num;
 	struct wcn_sync_info_t sync_f;
 	char *btwf_path;
 };
 
-struct wifi_calibration {
-	struct wifi_config_t config_data;
-	struct wifi_cali_t cali_data;
-};
-
-static struct wifi_calibration wifi_data;
-
 struct marlin_device *marlin_dev;
 
-static unsigned int reg_val;
 #define WCN_POWER_HOLD_BIT 8
 
 /* #define E2S(x) { case x: return #x; } */
@@ -334,9 +317,6 @@ EXPORT_SYMBOL_GPL(wcn_get_chip_name);
 static int marlin_parse_dt(struct device *dev)
 {
 #ifdef CONFIG_WCN_PARSE_DTS
-	struct gpio_desc *int_ap;
-#endif
-#ifdef CONFIG_WCN_PARSE_DTS
 	struct device_node *np = dev->of_node;
 #endif
 	int ret = -1;
@@ -372,22 +352,15 @@ static int marlin_parse_dt(struct device *dev)
 #endif
 
 #ifdef CONFIG_WCN_PARSE_DTS
-	int_ap = devm_gpiod_get_index_optional(dev, "pub-int", 0,
-						       GPIOD_IN);
-	if (IS_ERR(int_ap))
-		return PTR_ERR(int_ap);
-	marlin_dev->int_ap = int_ap ? desc_to_gpio(int_ap) : 0;
+	marlin_dev->int_ap = devm_gpiod_get_index_optional(dev, "pub-int", 0,
+							   GPIOD_IN);
+	if (IS_ERR(marlin_dev->int_ap))
+		return PTR_ERR(marlin_dev->int_ap);
 #else
-	marlin_dev->int_ap = 0;
+	marlin_dev->int_ap = NULL;
 #endif
-	if (marlin_dev->int_ap > 0) {
-		WCN_INFO("%s int gpio=%d\n", __func__, marlin_dev->int_ap);
-		if (!gpio_is_valid(marlin_dev->int_ap)) {
-			WCN_ERR("int irq is invalid: %d\n",
-				marlin_dev->int_ap);
-			return -EINVAL;
-		}
-	}
+	if (marlin_dev->int_ap)
+		WCN_INFO("%s pub-int GPIO configured\n", __func__);
 
 #ifdef CONFIG_WCN_PARSE_DTS
 	ret = of_property_read_string(np, "unisoc,btwf-file-name",
@@ -998,7 +971,7 @@ static int chip_power_on(void)
 	msleep(20);
 	chip_reset_release(1);
 #ifdef CONFIG_WCN_SDIO
-	if (marlin_dev->int_ap > 0)
+	if (marlin_dev->int_ap)
 		sdio_pub_int_poweron(true);
 #endif
 
@@ -1012,7 +985,7 @@ static void chip_power_off(void)
 	chip_reset_release(0);
 	marlin_dev->power_state = 0;
 #ifdef CONFIG_WCN_SDIO
-	if (marlin_dev->int_ap > 0)
+	if (marlin_dev->int_ap)
 		sdio_pub_int_poweron(false);
 #endif
 }
@@ -1214,7 +1187,7 @@ int marlin_core_init(struct device *dev)
 		return ret;
 	}
 #ifdef CONFIG_WCN_SDIO
-	if (marlin_dev->int_ap > 0)
+	if (marlin_dev->int_ap)
 		sdio_pub_int_init(marlin_dev->int_ap);
 #endif
 
@@ -1237,7 +1210,7 @@ void marlin_core_remove(struct device *dev)
 
 	cancel_work_sync(&marlin_dev->download_wq);
 #ifdef CONFIG_WCN_SDIO
-	if (marlin_dev->int_ap > 0)
+	if (marlin_dev->int_ap)
 		sdio_pub_int_deinit();
 #endif
 	sprdwcn_bus_deinit();

@@ -152,6 +152,9 @@ void sdiohal_tx_down(void)
 {
 	struct sdiohal_data_t *p_data = sdiohal_get_data();
 
+	if (!p_data)
+		return;
+
 	/* wait_for_completion may cause hung_task_timeout_secs
 	 * with message of task blocked for more than 120 seconds.
 	 */
@@ -162,12 +165,18 @@ void sdiohal_tx_up(void)
 {
 	struct sdiohal_data_t *p_data = sdiohal_get_data();
 
+	if (!p_data)
+		return;
+
 	complete(&p_data->tx_completed);
 }
 
 void sdiohal_rx_down(void)
 {
 	struct sdiohal_data_t *p_data = sdiohal_get_data();
+
+	if (!p_data)
+		return;
 
 	/* wait_for_completion may cause hung_task_timeout_secs
 	 * with message of task blocked for more than 120 seconds.
@@ -178,6 +187,9 @@ void sdiohal_rx_down(void)
 void sdiohal_rx_up(void)
 {
 	struct sdiohal_data_t *p_data = sdiohal_get_data();
+
+	if (!p_data)
+		return;
 
 	complete(&p_data->rx_completed);
 }

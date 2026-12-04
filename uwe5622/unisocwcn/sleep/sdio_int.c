@@ -2,6 +2,7 @@
 #include <linux/err.h>
 #include <linux/export.h>
 #include <linux/gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/irq.h>
 #include <linux/interrupt.h>
 #include <linux/kthread.h>
@@ -154,22 +155,18 @@ static int sdio_isr_handle_init(void)
 	return -1;
 }
 
-static int sdio_pub_int_register(int irq)
+static int sdio_pub_int_register(struct gpio_desc *gpio)
 {
+	int irq;
 	int ret = 0;
 
-	SLP_MGR_INFO("public_int, gpio-%d\n", irq);
-
-	if (irq <= 0)
+	if (!gpio)
 		return ret;
 
-	ret = gpio_direction_input(irq);
-	if (ret < 0) {
-		SLP_MGR_ERR("public_int, gpio-%d input set fail!!!", irq);
-		return ret;
-	}
-
-	sdio_int.pub_int_num = gpio_to_irq(irq);
+	irq = gpiod_to_irq(gpio);
+	if (irq < 0)
+		return irq;
+	sdio_int.pub_int_num = irq;
 	SLP_MGR_INFO("public_int, intnum-%d\n", sdio_int.pub_int_num);
 
 	ret = request_irq(sdio_int.pub_int_num,
@@ -280,9 +277,9 @@ void sdio_pub_int_poweron(bool state)
 }
 EXPORT_SYMBOL(sdio_pub_int_poweron);
 
-int sdio_pub_int_init(int irq)
+int sdio_pub_int_init(struct gpio_desc *gpio)
 {
-	if (irq <= 0) {
+	if (!gpio) {
 		sdio_int.pub_int_num = 0;
 		return 0;
 	}
@@ -300,7 +297,7 @@ int sdio_pub_int_init(int irq)
 
 	init_completion(&(sdio_int.pub_int_completion));
 
-	sdio_pub_int_register(irq);
+	sdio_pub_int_register(gpio);
 
 	sdio_isr_handle_init();
 

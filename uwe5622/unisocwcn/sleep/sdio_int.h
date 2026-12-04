@@ -3,6 +3,8 @@
 #include <linux/device.h>
 #include <linux/version.h>
 
+struct gpio_desc;
+
 #define SLP_MGR_HEADER "[slp_mgr]"
 
 #define SLP_MGR_ERR(fmt, args...)	\
@@ -123,6 +125,6 @@ int sdio_pub_int_btwf_en0(void);
 int sdio_pub_int_RegCb(enum PUB_INT_BIT bit,
 		PUB_INT_ISR isr_handler);
 void sdio_pub_int_poweron(bool state);
-int sdio_pub_int_init(int irq);
+int sdio_pub_int_init(struct gpio_desc *gpio);
 int sdio_pub_int_deinit(void);
 #endif
