@@ -433,11 +433,7 @@ int get_wifi_config_param(struct device *dev, struct wifi_conf_t *p)
 	int chipid = 0;
 	char conf_name[32] = {0};
 
-	ant = marlin_get_ant_num();
-	if (ant < 0) {
-		wl_err("get ant config failed, ant = %d\n", ant);
-		return -1;
-	}
+	ant = 1;
 
 	chipid = marlin_get_wcn_chipid();
 	if (chipid == 0) {

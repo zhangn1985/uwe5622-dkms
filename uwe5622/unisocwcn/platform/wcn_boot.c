@@ -343,15 +343,6 @@ out:
 }
 EXPORT_SYMBOL_GPL(wcn_get_chip_name);
 
-/* return number of marlin antennas
- * MARLIN_TWO_ANT; MARLIN_THREE_ANT; ...
- */
-int marlin_get_ant_num(void)
-{
-	return 1;
-}
-EXPORT_SYMBOL_GPL(marlin_get_ant_num);
-
 static int marlin_parse_dt(struct device *dev)
 {
 #ifdef CONFIG_WCN_PARSE_DTS
@@ -468,14 +459,6 @@ static int marlin_parse_dt(struct device *dev)
 #endif /* end of CONFIG_WL_WAKE_HOST_EN */
 #endif /* end of CONFIG_WCN_PARSE_DTS */
 
-
-	return 0;
-}
-
-static int marlin_gpio_free(struct device *dev)
-{
-	if (!marlin_dev)
-		return -1;
 
 	return 0;
 }
@@ -1279,15 +1262,6 @@ int marlin_get_power(enum marlin_sub_sys subsys)
 }
 EXPORT_SYMBOL_GPL(marlin_get_power);
 
-int is_first_power_on(enum marlin_sub_sys subsys)
-{
-	if (marlin_dev->wifi_need_download_ini_flag == 1)
-		return 1;	/* the first */
-	else
-		return 0;	/* not the first */
-}
-EXPORT_SYMBOL_GPL(is_first_power_on);
-
 void marlin_wifi_ini_failed(void)
 {
 	marlin_dev->wifi_need_download_ini_flag = 0;
@@ -1307,29 +1281,6 @@ int cali_ini_need_download(enum marlin_sub_sys subsys)
 }
 EXPORT_SYMBOL_GPL(cali_ini_need_download);
 
-int marlin_set_wakeup(enum marlin_sub_sys subsys)
-{
-	int ret = 0;	/* temp */
-
-	return 0;
-	if (unlikely(marlin_dev->download_finish_flag != true))
-		return -1;
-
-	return ret;
-}
-EXPORT_SYMBOL_GPL(marlin_set_wakeup);
-
-int marlin_set_sleep(enum marlin_sub_sys subsys, bool enable)
-{
-	return 0;	/* temp */
-
-	if (unlikely(marlin_dev->download_finish_flag != true))
-		return -1;
-
-	return 0;
-}
-EXPORT_SYMBOL_GPL(marlin_set_sleep);
-
 /* Temporary modification for UWE5623:
  * cmd52 read/write timeout -110 issue.
  */
@@ -1344,12 +1295,6 @@ void marlin_read_test_after_reset(void)
 	else
 		WCN_INFO("%s read 0x%x = 0x%x\n", __func__, reg_addr, reg_val);
 }
-
-int marlin_reset_reg(void)
-{
-	return -EOPNOTSUPP;
-}
-EXPORT_SYMBOL_GPL(marlin_reset_reg);
 
 int start_marlin(u32 subsys)
 {
@@ -1478,7 +1423,6 @@ void marlin_core_remove(struct device *dev)
 #ifdef CONFIG_WCN_SLP
 	slp_mgr_deinit();
 #endif
-	marlin_gpio_free(dev);
 	mutex_destroy(&marlin_dev->power_lock);
 	dev_set_drvdata(dev, NULL);
 	devm_kfree(dev, marlin_dev);

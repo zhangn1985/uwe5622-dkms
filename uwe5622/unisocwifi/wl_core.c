@@ -218,7 +218,6 @@ static int sprdwl_ini_download_status(void)
 	/*disable download ini function, just return 1*/
 	/*	return 1; */
 	/*fw is ready for receive ini file*/
-	/* return !is_first_power_on(MARLIN_WIFI); */
 	return !cali_ini_need_download(MARLIN_WIFI);
 }
 
