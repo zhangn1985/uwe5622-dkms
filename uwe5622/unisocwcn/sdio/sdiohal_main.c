@@ -1539,65 +1539,6 @@ int sdiohal_runtime_put(void)
 	return pm_runtime_put_sync(&p_data->sdio_func[FUNC_1]->dev);
 }
 
-#ifdef SDIO_RESET_DEBUG
-int sdiohal_disable_apb_reset(void)
-{
-
-	int ret_value;
-	unsigned int sdio_reset_enable = 0x40930040;
-
-	sdiohal_readl(sdio_reset_enable, &reg_value);
-	sdiohal_info("0x40930040: 0x%x\n", reg_value);
-	reg_value &= ~BIT(4);
-	sdiohal_writel(sdio_reset_enable, &reg_value);
-
-	return 0;
-}
-
-/*
- * full_reset: 1, reset sdio and apb;
- * full_reset: 0, only reset sdio.
- */
-void sdiohal_reset(bool full_reset)
-{
-	struct sdiohal_data_t *p_data = sdiohal_get_data();
-	int ret;
-	u8 val;
-
-	sdio_claim_host(p_data->sdio_func[FUNC_0]);
-	val = sdio_readb(p_data->sdio_func[FUNC_0], SDIOHAL_CCCR_ABORT, &ret);
-	if (ret)
-		val = 0x08;
-	else
-		val |= 0x08;
-	sdio_writeb(p_data->sdio_func[FUNC_0], val, SDIOHAL_CCCR_ABORT, &ret);
-	sdio_release_host(p_data->sdio_func[FUNC_0]);
-
-	sdio_reset_comm((p_data->sdio_dev_host->card));
-
-	/* rst apb */
-	if (full_reset) {
-		sdiohal_aon_writeb(0x02, 0xf);
-		sdiohal_aon_writeb(0x02, 0x0);
-	}
-
-	/* Enable Function 1 */
-	sdio_claim_host(p_data->sdio_func[FUNC_1]);
-	ret = sdio_enable_func(p_data->sdio_func[FUNC_1]);
-	sdio_set_block_size(p_data->sdio_func[FUNC_1],
-			    SDIOHAL_BLK_SIZE);
-	p_data->sdio_func[FUNC_1]->max_blksize = SDIOHAL_BLK_SIZE;
-	sdio_release_host(p_data->sdio_func[FUNC_1]);
-	if (ret < 0) {
-		sdiohal_err("enable func1 err!!! ret is %d\n", ret);
-		return;
-	}
-	sdiohal_info("enable func1 ok\n");
-
-	sdiohal_enable_slave_irq();
-}
-#endif
-
 static int sdiohal_probe(struct sdio_func *func,
 	const struct sdio_device_id *id)
 {

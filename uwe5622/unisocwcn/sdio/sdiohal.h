@@ -358,10 +358,6 @@ struct sdiohal_data_t {
 	unsigned int remain_pac_num;
 	char *dtbs_buf;
 
-#ifdef CONFIG_PM_SLEEP
-	/*wakeup_source pointer*/
-#endif
-
 #if SDIO_DUMP_CHANNEL_DATA
 	struct sdiohal_data_bak_t chntx_push_old;
 	struct sdiohal_data_bak_t chntx_push_new;
@@ -495,11 +491,4 @@ void sdiohal_set_carddump_status(unsigned int flag);
 int sdiohal_runtime_get(void);
 int sdiohal_runtime_put(void);
 
-
-#ifdef SDIO_RESET_DEBUG
-/* Some custome platform not export sdio_reset_comm symbol. */
-extern int sdio_reset_comm(struct mmc_card *card);
-int sdiohal_disable_apb_reset(void);
-void sdiohal_reset(bool full_reset);
-#endif
 #endif
