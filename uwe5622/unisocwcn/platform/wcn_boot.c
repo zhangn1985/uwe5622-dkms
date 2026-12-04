@@ -134,12 +134,6 @@ struct marlin_device *marlin_dev;
 
 /* #define E2S(x) { case x: return #x; } */
 
-unsigned long marlin_get_power_state(void)
-{
-	return marlin_dev->power_state;
-}
-EXPORT_SYMBOL_GPL(marlin_get_power_state);
-
 unsigned char marlin_get_bt_wl_wake_host_en(void)
 {
 	return marlin_dev->bt_wl_wake_host_en;

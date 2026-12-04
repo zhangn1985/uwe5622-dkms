@@ -80,7 +80,6 @@ unsigned int marlin_get_wcn_chipid(void);
 const char *wcn_get_chip_name(void);
 enum wcn_chip_model wcn_get_chip_model(void);
 enum wcn_chip_id_type wcn_get_chip_type(void);
-unsigned long marlin_get_power_state(void);
 unsigned char marlin_get_bt_wl_wake_host_en(void);
 int marlin_get_power(enum marlin_sub_sys subsys);
 int start_marlin(u32 subsys);

@@ -504,10 +504,8 @@ static inline void mtty_destroy_pdata(struct mtty_init_data **init)
 #ifdef WOBLE_FUN
 static int bt_tx_powerchange(int channel, int is_resume)
 {
-	unsigned long power_state = marlin_get_power_state();
-
 	pr_info("%s is_resume =%d", __func__, is_resume);
-	if (test_bit(MARLIN_BLUETOOTH, &power_state)) {
+	if (marlin_get_power(MARLIN_BLUETOOTH)) {
 		if (!is_resume) {
 			hci_set_ap_sleep_mode(WOBLE_IS_NOT_SHUTDOWN, WOBLE_IS_NOT_RESUME);
 			hci_set_ap_start_sleep();
@@ -696,10 +694,8 @@ int marlin_sdio_write(const unsigned char *buf, int count)
 #ifdef WOBLE_FUN
 static void  mtty_shutdown(struct platform_device *pdev)
 {
-	unsigned long power_state = marlin_get_power_state();
-
 	pr_info("%s ---\n", __func__);
-	if (test_bit(MARLIN_BLUETOOTH, &power_state)) {
+	if (marlin_get_power(MARLIN_BLUETOOTH)) {
 		pr_info("set bluetooth into sleep mode\n");
 		hci_set_ap_sleep_mode(1, 0);
 		hci_set_ap_start_sleep();
@@ -711,11 +707,9 @@ static void  mtty_shutdown(struct platform_device *pdev)
 static void mtty_remove(struct platform_device *pdev)
 {
 	struct mtty_device *mtty = platform_get_drvdata(pdev);
-	unsigned long power_state;
 
 	rfkill_bluetooth_remove(pdev);
-	power_state = marlin_get_power_state();
-	if (test_bit(MARLIN_BLUETOOTH, &power_state))
+	if (marlin_get_power(MARLIN_BLUETOOTH))
 		stop_marlin(MARLIN_BLUETOOTH);
 	mtty_dev = NULL;
 
