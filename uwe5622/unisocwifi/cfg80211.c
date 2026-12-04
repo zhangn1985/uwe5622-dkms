@@ -3853,7 +3853,6 @@ static void sprdwl_check_intf_ops(struct sprdwl_if_ops *ops)
 	WARN_ON(!ops->get_msg_buf);
 	WARN_ON(!ops->free_msg_buf);
 	WARN_ON(!ops->tx);
-	WARN_ON(!ops->force_exit);
 	WARN_ON(!ops->is_exit);
 }
 

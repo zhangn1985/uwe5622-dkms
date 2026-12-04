@@ -1541,19 +1541,12 @@ int sprdwl_core_init(struct device *dev, struct sprdwl_priv *priv)
 
 	trace_info_init();
 
-	ret = marlin_reset_register_notify(priv->if_ops->force_exit, priv->hw_priv);
-	if (ret) {
-		wl_err("%s failed to register wcn cp rest notify(%d)!\n",
-			   __func__, ret);
-	}
-
 out:
 	return ret;
 }
 
 int sprdwl_core_deinit(struct sprdwl_priv *priv)
 {
-	marlin_reset_unregister_notify();
 	unregister_inetaddr_notifier(&sprdwl_inetaddr_cb);
 	if (priv->fw_capa & SPRDWL_CAPA_NS_OFFLOAD)
 		unregister_inet6addr_notifier(&sprdwl_inet6addr_cb);

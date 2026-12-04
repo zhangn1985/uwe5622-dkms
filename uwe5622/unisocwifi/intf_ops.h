@@ -47,11 +47,6 @@ static inline int sprdwl_intf_tx(struct sprdwl_priv *priv,
 	return priv->if_ops->tx(priv->hw_priv, msg);
 }
 
-static inline void sprdwl_intf_force_exit(struct sprdwl_priv *priv)
-{
-	priv->if_ops->force_exit(priv->hw_priv);
-}
-
 static inline int sprdwl_intf_is_exit(struct sprdwl_priv *priv)
 {
 	return priv->if_ops->is_exit(priv->hw_priv);

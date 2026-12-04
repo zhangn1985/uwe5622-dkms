@@ -153,8 +153,6 @@ struct wifi_calibration {
 };
 
 static struct wifi_calibration wifi_data;
-marlin_reset_callback marlin_reset_func;
-void *marlin_callback_para;
 
 struct marlin_device *marlin_dev;
 
@@ -1505,24 +1503,6 @@ void marlin_core_shutdown(struct device *dev)
 
 	WCN_INFO("marlin_shutdown end\n");
 }
-
-int marlin_reset_register_notify(void *callback_func, void *para)
-{
-	marlin_reset_func = (marlin_reset_callback)callback_func;
-	marlin_callback_para = para;
-
-	return 0;
-}
-EXPORT_SYMBOL_GPL(marlin_reset_register_notify);
-
-int marlin_reset_unregister_notify(void)
-{
-	marlin_reset_func = NULL;
-	marlin_callback_para = NULL;
-
-	return 0;
-}
-EXPORT_SYMBOL_GPL(marlin_reset_unregister_notify);
 
 MODULE_LICENSE("GPL v2");
 MODULE_DESCRIPTION("Spreadtrum  WCN Marlin Driver");

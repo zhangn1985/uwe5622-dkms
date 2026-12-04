@@ -377,6 +377,4 @@ struct sprdwl_priv *sprdwl_core_create(enum sprdwl_hw_type type,
 void sprdwl_core_free(struct sprdwl_priv *priv);
 int sprdwl_core_init(struct device *dev, struct sprdwl_priv *priv);
 int sprdwl_core_deinit(struct sprdwl_priv *priv);
-int marlin_reset_register_notify(void *callback_func, void *para);
-int marlin_reset_unregister_notify(void);
 #endif /* __SPRDWL_H__ */

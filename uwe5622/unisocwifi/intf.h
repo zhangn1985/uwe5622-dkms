@@ -29,7 +29,6 @@ struct sprdwl_if_ops {
 
 	void (*free_msg_buf)(void *sdev, struct sprdwl_msg_buf *msg);
 	int (*tx)(void *spdev, struct sprdwl_msg_buf *msg);
-	void (*force_exit)(void *spdev);
 	int (*is_exit)(void *spdev);
 	int (*suspend)(struct sprdwl_priv *priv);
 	int (*resume)(struct sprdwl_priv *priv);

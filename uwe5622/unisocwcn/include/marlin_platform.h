@@ -30,9 +30,6 @@ void marlin_core_shutdown(struct device *dev);
 #define FALSE								(0)
 #define TRUE								(1)
 
-typedef int (*marlin_reset_callback) (void *para);
-extern marlin_reset_callback marlin_reset_func;
-extern void *marlin_callback_para;
 enum marlin_sub_sys {
 	MARLIN_BLUETOOTH = 0,
 	MARLIN_FM,
@@ -103,8 +100,6 @@ int marlin_reset_reg(void);
 int start_marlin(u32 subsys);
 int stop_marlin(u32 subsys);
 void marlin_chip_en(bool enable, bool reset);
-int marlin_reset_register_notify(void *callback_func, void *para);
-int marlin_reset_unregister_notify(void);
 int is_first_power_on(enum marlin_sub_sys subsys);
 int cali_ini_need_download(enum marlin_sub_sys subsys);
 void marlin_wifi_ini_failed(void);

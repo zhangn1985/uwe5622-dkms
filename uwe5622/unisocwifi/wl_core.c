@@ -222,14 +222,6 @@ static int sprdwl_ini_download_status(void)
 	return !cali_ini_need_download(MARLIN_WIFI);
 }
 
-static void sprdwl_force_exit(void *spdev)
-{
-	struct sprdwl_intf *intf;
-
-	intf = (struct sprdwl_intf *)spdev;
-	intf->exit = 1;
-}
-
 static int sprdwl_is_exit(void *spdev)
 {
 	struct sprdwl_intf *intf;
@@ -256,7 +248,6 @@ static struct sprdwl_if_ops sprdwl_core_ops = {
 	.get_msg_buf = sprdwl_get_msg_buf,
 	.free_msg_buf = sprdwl_tx_free_msg_buf,
 	.tx = sprdwl_tx_msg_func,
-	.force_exit = sprdwl_force_exit,
 	.is_exit = sprdwl_is_exit,
 	.tcp_drop_msg = sprdwl_tcp_drop_msg,
 	.ini_download_status = sprdwl_ini_download_status
