@@ -135,18 +135,28 @@ static int sprdwcn_bus_direct_write_dispack(unsigned int addr, const void *buf,
 {
 	int ret = 0;
 	size_t offset = 0;
+	size_t temp_size;
+	void *temp_buff;
+
+	if (!packet_max_size)
+		return -EINVAL;
+
+	temp_buff = kmalloc(packet_max_size, GFP_KERNEL);
+	if (!temp_buff)
+		return -ENOMEM;
 
 	while (offset < buf_size) {
-		size_t temp_size = min(packet_max_size, buf_size - offset);
-
-		ret = sprdwcn_bus_direct_write(addr + offset,
-					      (void *)(buf + offset), temp_size);
+		temp_size = min(packet_max_size, buf_size - offset);
+		memcpy(temp_buff, (const char *)buf + offset, temp_size);
+		ret = sprdwcn_bus_direct_write(addr + offset, temp_buff,
+					       temp_size);
 		if (ret < 0)
 			break;
 		offset += temp_size;
 	}
 	if (ret < 0)
 		WCN_ERR(" %s: dt write error:%d\n", __func__, ret);
+	kfree(temp_buff);
 	return ret;
 }
 
